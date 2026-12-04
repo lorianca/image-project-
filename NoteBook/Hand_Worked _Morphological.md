@@ -1,24 +1,8 @@
-# Hand-Worked Mathematical Examples of Morphological Operations
+# Hand-Worked Mathematical Example of Morphological Operations
 
-## 1. Objective
+## 1. Problem Statement
 
-The objective of this example is to manually demonstrate three fundamental morphological operations used in binary image processing:
-
-1. Erosion
-2. Dilation
-3. Opening
-
-These operations are applied to a binary image using a 3×3 Structuring Element (SE).
-
-The purpose is to understand how morphological operations affect foreground regions and how they can be used to remove isolated noise from binary lesion masks before lesion area calculation and segmentation evaluation.
-
----
-
-## 2. Given Data
-
-### 2.1 Input Binary Matrix (A)
-
-Consider the following 7×7 binary image:
+Given a 7×7 binary image matrix A:
 
 ```text
 A =
@@ -32,15 +16,7 @@ A =
 0 0 0 0 0 0 0
 ```
 
-Where:
-
-- 1 represents a foreground pixel.
-- 0 represents a background pixel.
-- The isolated foreground pixel at position (1,7) represents noise.
-
-### 2.2 Structuring Element (B)
-
-A 3×3 square Structuring Element is used:
+And a 3×3 Structuring Element B:
 
 ```text
 B =
@@ -50,46 +26,43 @@ B =
 1 1 1
 ```
 
-### 2.3 Processing Parameters
+**Given Parameters:**
 
-| Parameter | Value |
-|---|---|
-| Input image size | 7×7 |
-| Structuring Element | 3×3 |
-| Anchor point | Center (1,1) |
-| Border handling | Zero Padding |
-| Input type | Binary (0 and 1) |
+- Image size: 7×7
+- Structuring Element: 3×3
+- Anchor point: Center (1,1), zero-based indexing
+- Border handling: Zero Padding
+- Image type: Binary Image
 
-Coordinates are represented using one-based indexing in the manual calculations.
+**Required:**
+
+1. Calculate Erosion (A ⊖ B).
+2. Calculate Dilation (A ⊕ B).
+3. Calculate Opening (A ○ B).
+4. Show the mathematical calculations and final output matrices.
+5. Explain the effect of each operation.
 
 ---
 
-## 3. Erosion Operation
+## 2. Solution
 
-### 3.1 Definition
+### 2.1 Erosion
 
-Erosion reduces the size of foreground regions by removing pixels that cannot completely contain the Structuring Element.
+**Definition:**
 
-A pixel in the output remains 1 only when all corresponding pixels under the 3×3 Structuring Element are equal to 1.
-
-Mathematically:
+Erosion sets the output pixel to 1 only when all pixels covered by the Structuring Element are 1.
 
 \[
-A \ominus B
+E(r,c)=
+\begin{cases}
+1 & \text{if all 9 pixels are 1}\\
+0 & \text{otherwise}
+\end{cases}
 \]
 
-### 3.2 Manual Calculation
+**Manual Calculation – Example 1:**
 
-The 3×3 Structuring Element is moved across the input matrix.
-
-For each position:
-
-- If all 9 corresponding pixels are 1, the output pixel is 1.
-- If at least one corresponding pixel is 0, the output pixel is 0.
-
-**Example 1: Position (3,3)**
-
-The corresponding 3×3 neighborhood is:
+At position (3,3), the 3×3 neighborhood is:
 
 ```text
 1 1 1
@@ -97,17 +70,15 @@ The corresponding 3×3 neighborhood is:
 1 1 1
 ```
 
-All elements are 1.
-
-Therefore:
+All values are 1.
 
 \[
 E(3,3)=1
 \]
 
-**Example 2: Position (2,2)**
+**Manual Calculation – Example 2:**
 
-The corresponding neighborhood is:
+At position (2,2), the neighborhood is:
 
 ```text
 0 0 0
@@ -115,15 +86,13 @@ The corresponding neighborhood is:
 0 1 1
 ```
 
-Not all elements are 1.
-
-Therefore:
+Not all values are 1.
 
 \[
 E(2,2)=0
 \]
 
-### 3.3 Resulting Erosion Matrix
+**Final Erosion Result:**
 
 ```text
 A ⊖ B =
@@ -137,58 +106,45 @@ A ⊖ B =
 0 0 0 0 0 0 0
 ```
 
-### 3.4 Observation
+**Observation:**
 
-Erosion reduces the original 5×5 foreground region to a 3×3 region.
-
-The isolated foreground pixel is also removed because it cannot contain the complete Structuring Element.
+The original 5×5 foreground region is reduced to a 3×3 region. The isolated pixel is removed.
 
 ---
 
-## 4. Dilation Operation
+### 2.2 Dilation
 
-### 4.1 Definition
+**Definition:**
 
-Dilation expands foreground regions by adding pixels to their boundaries.
-
-A pixel in the output becomes 1 if at least one corresponding pixel under the Structuring Element overlaps a foreground pixel.
-
-Mathematically:
+Dilation sets the output pixel to 1 if at least one pixel covered by the Structuring Element is 1.
 
 \[
-A \oplus B
+D(r,c)=
+\begin{cases}
+1 & \text{if at least one pixel is 1}\\
+0 & \text{otherwise}
+\end{cases}
 \]
 
-### 4.2 Manual Calculation
+**Manual Calculation – Example 1:**
 
-The 3×3 Structuring Element is moved across the input matrix.
-
-For each position:
-
-- If at least one corresponding pixel is 1, the output pixel is 1.
-- If all corresponding pixels are 0, the output pixel is 0.
-
-**Example 1: Position (1,1)**
-
-The corresponding neighborhood contains foreground pixels:
+At position (1,1), the neighborhood with zero padding is:
 
 ```text
 0 0 0
-0 0 1
+0 1 1
 0 1 1
 ```
 
-At least one element is 1.
-
-Therefore:
+At least one value is 1.
 
 \[
 D(1,1)=1
 \]
 
-**Example 2: Position (7,7)**
+**Manual Calculation – Example 2:**
 
-The corresponding neighborhood contains foreground pixels from the lower-right boundary of the original region.
+At position (7,7), the neighborhood contains the foreground pixel at position (6,6).
 
 Therefore:
 
@@ -196,7 +152,7 @@ Therefore:
 D(7,7)=1
 \]
 
-### 4.3 Resulting Dilation Matrix
+**Final Dilation Result:**
 
 ```text
 A ⊕ B =
@@ -210,36 +166,28 @@ A ⊕ B =
 1 1 1 1 1 1 1
 ```
 
-### 4.4 Observation
+**Observation:**
 
-Dilation expands the foreground region.
-
-With the selected input matrix and 3×3 Structuring Element, the expanded foreground covers the complete 7×7 image.
+The original 5×5 foreground region expands in all directions and covers the complete 7×7 image.
 
 ---
 
-## 5. Opening Operation
+### 2.3 Opening
 
-### 5.1 Definition
+**Definition:**
 
-Opening is a morphological operation consisting of two consecutive steps:
+Opening consists of two consecutive operations:
 
-1. Erosion
-2. Dilation
+1. Erosion.
+2. Dilation.
 
-The same Structuring Element is used in both steps.
-
-Mathematically:
+The same Structuring Element is used in both operations.
 
 \[
-A \circ B = (A \ominus B) \oplus B
+A\circ B=(A\ominus B)\oplus B
 \]
 
-Opening is commonly used to remove small isolated foreground objects while preserving larger connected regions.
-
-### 5.2 Step 1: Apply Erosion
-
-The erosion result is:
+**Step 1: Apply Erosion**
 
 ```text
 0 0 0 0 0 0 0
@@ -251,13 +199,13 @@ The erosion result is:
 0 0 0 0 0 0 0
 ```
 
-### 5.3 Step 2: Apply Dilation
+**Step 2: Apply Dilation**
 
-Dilation is applied to the erosion result using the same 3×3 Structuring Element.
+Apply the same 3×3 Structuring Element to the erosion result.
 
-This restores the original 5×5 connected foreground region.
+The 3×3 foreground region expands back to a 5×5 region.
 
-### 5.4 Final Opening Matrix
+**Final Opening Result:**
 
 ```text
 A ○ B =
@@ -271,34 +219,31 @@ A ○ B =
 0 0 0 0 0 0 0
 ```
 
-### 5.5 Observation
+**Observation:**
 
 The isolated foreground pixel is removed, while the main connected foreground region is preserved.
 
-Therefore, Opening successfully removes the isolated noise in this example.
-
 ---
 
-## 6. Comparison of Morphological Operations
+## 3. Comparison of Results
 
-| Operation | Main Effect | Result |
-|---|---|---|
-| Erosion | Shrinks foreground regions | 3×3 region |
-| Dilation | Expands foreground regions | 7×7 region |
-| Opening | Removes isolated foreground noise | 5×5 region |
+| Operation | Foreground Pixels | Effect |
+|---|---:|---|
+| Original Image | 26 | Initial binary image |
+| Erosion | 9 | Shrinks foreground |
+| Dilation | 49 | Expands foreground |
+| Opening | 25 | Removes isolated noise |
 
----
+## 4. Conclusion
 
-## 7. Conclusion
+This example demonstrates the mathematical behavior of three morphological operations.
 
-This hand-worked example demonstrates the mathematical behavior of three morphological operations on a binary image.
+- Erosion reduces the size of foreground regions.
+- Dilation expands foreground regions.
+- Opening removes isolated foreground pixels while preserving the main connected region.
 
-- **Erosion:** Reduces foreground regions and removes small structures.
-- **Dilation:** Expands foreground regions by adding pixels to their boundaries.
-- **Opening:** Combines erosion and dilation to remove isolated foreground noise while preserving the main connected region.
+These operations are relevant to the binary lesion-mask refinement stage of the Digital Image Processing project.
 
-These operations are relevant to the project's binary lesion-mask processing stage.
+The refined masks can subsequently be used for lesion area calculation and segmentation evaluation using metrics such as Intersection over Union (IoU).
 
-They help illustrate how morphological processing can refine binary masks before calculating lesion area and evaluating segmentation performance using metrics such as Intersection over Union (IoU).
-
-**Note:** This is a manually calculated educational example. Actual project results must be obtained by applying the implemented morphological operations to the dataset masks.
+**Note:** This is a manually calculated educational example. The
