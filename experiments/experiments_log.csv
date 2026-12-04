@@ -23,5 +23,9 @@ exp_020,Ablation,enhancement,val,"brightness(beta=+20)",rejected,"Low positive s
 exp_021,Ablation,enhancement,val,"brightness(beta=-50)",rejected,"High negative shift darkens the image and causes shadow clipping/detail loss"
 exp_022,Ablation,enhancement,val,"brightness(beta=+50)",rejected,"High positive shift raises brightness toward highlight clipping"
 exp_023,Ablation,enhancement,val,"brightness(beta=+80)",rejected,"High positive shift causes highlight clipping and washes out lesion/leaf contrast"
-exp_024,Baseline_Trivial,baseline,development,fixed threshold 127 on raw gray,evaluated,Mean IoU=0.065116 across 168 development images
-exp_025,Baseline_Simple,baseline,development,Otsu threshold + opening 3x3,evaluated,Mean IoU=0.061026 across 168 development images; not better than trivial
+exp_024,Ablation,enhancement,val,"contrast(alpha=0.8)",rejected,"Low contrast factor compresses intensity spread and reduces subtle boundary visibility compared to Gamma + CLAHE"
+exp_025,Ablation,enhancement,val,"contrast(alpha=1.2)",rejected,"Moderate contrast boost helps slightly but lacks local adaptive detail enhancement of CLAHE on L channel"
+exp_026,Ablation,enhancement,val,"contrast(alpha=1.5)",rejected,"Higher contrast stretches midtones but risks clipping bright/dark regions and amplifying background noise"
+exp_027,Ablation,enhancement,val,"contrast(alpha=1.2, beta=15)",rejected,"Linear brightness/contrast scaling alone does not match local contrast refinement of gamma=0.7 + CLAHE(2.0) on L"
+exp_028,Baseline_Trivial,baseline,development,fixed threshold 127 on raw gray,evaluated,Mean IoU=0.065116 across 168 development images
+exp_029,Baseline_Simple,baseline,development,Otsu threshold + opening 3x3,evaluated,Mean IoU=0.061026 across 168 development images; not better than trivial
