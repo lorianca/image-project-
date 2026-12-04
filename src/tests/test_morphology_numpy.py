@@ -12,11 +12,13 @@ from src import morphology
 
 def test_erosion():
     mask = np.zeros((7, 7), dtype=np.uint8)
-    mask[1:6, 1:6] = 1
+    mask[1:6, 1:6] = 255
 
-    kernel = np.ones((3, 3), dtype=np.uint8)
+    expected = cv2.erode(
+        (mask == 255).astype(np.uint8),
+        np.ones((3, 3), dtype=np.uint8)
+    ) * 255
 
-    expected = cv2.erode(mask, kernel)
     actual = morphology.erosion_numpy(mask)
 
     assert np.array_equal(actual, expected)
@@ -28,11 +30,13 @@ def test_erosion():
 
 def test_dilation():
     mask = np.zeros((7, 7), dtype=np.uint8)
-    mask[3, 3] = 1
+    mask[3, 3] = 255
 
-    kernel = np.ones((3, 3), dtype=np.uint8)
+    expected = cv2.dilate(
+        (mask == 255).astype(np.uint8),
+        np.ones((3, 3), dtype=np.uint8)
+    ) * 255
 
-    expected = cv2.dilate(mask, kernel)
     actual = morphology.dilation_numpy(mask)
 
     assert np.array_equal(actual, expected)
@@ -44,15 +48,13 @@ def test_dilation():
 
 def test_opening():
     mask = np.zeros((7, 7), dtype=np.uint8)
-    mask[1:6, 1:6] = 1
-
-    kernel = np.ones((3, 3), dtype=np.uint8)
+    mask[1:6, 1:6] = 255
 
     expected = cv2.morphologyEx(
-        mask,
+        (mask == 255).astype(np.uint8),
         cv2.MORPH_OPEN,
-        kernel
-    )
+        np.ones((3, 3), dtype=np.uint8)
+    ) * 255
 
     actual = morphology.opening_numpy(mask)
 
@@ -64,16 +66,14 @@ def test_opening():
 # =========================================================
 
 def test_closing():
-    mask = np.ones((7, 7), dtype=np.uint8)
+    mask = np.ones((7, 7), dtype=np.uint8) * 255
     mask[3, 3] = 0
 
-    kernel = np.ones((3, 3), dtype=np.uint8)
-
     expected = cv2.morphologyEx(
-        mask,
+        (mask == 255).astype(np.uint8),
         cv2.MORPH_CLOSE,
-        kernel
-    )
+        np.ones((3, 3), dtype=np.uint8)
+    ) * 255
 
     actual = morphology.closing_numpy(mask)
 
@@ -86,12 +86,12 @@ def test_closing():
 
 def test_hole_filling():
     mask = np.zeros((7, 7), dtype=np.uint8)
-    mask[1:6, 1:6] = 1
+    mask[1:6, 1:6] = 255
     mask[3, 3] = 0
 
     expected = ndimage.binary_fill_holes(
-        mask
-    ).astype(np.uint8)
+        mask == 255
+    ).astype(np.uint8) * 255
 
     actual = morphology.fill_holes_numpy(mask)
 
@@ -104,11 +104,11 @@ def test_hole_filling():
 
 def test_connected_components_8():
     mask = np.array([
-        [1, 1, 0, 0, 0],
-        [1, 1, 0, 1, 0],
-        [0, 0, 0, 1, 0],
-        [1, 0, 0, 0, 1],
-        [0, 0, 0, 0, 1]
+        [255, 255, 0, 0, 0],
+        [255, 255, 0, 255, 0],
+        [0, 0, 0, 255, 0],
+        [255, 0, 0, 0, 255],
+        [0, 0, 0, 0, 255]
     ], dtype=np.uint8)
 
     actual = morphology.connected_components_numpy(
@@ -118,11 +118,15 @@ def test_connected_components_8():
 
     count, labels, stats, centroids = (
         cv2.connectedComponentsWithStats(
-            mask,
+            (mask == 255).astype(np.uint8),
             connectivity=8
         )
     )
 
+    # Compare component count
+    assert actual["num_components"] == count - 1
+
+    # Compare areas
     actual_areas = sorted(
         actual["stats"][:, 4].tolist()
     )
@@ -131,9 +135,9 @@ def test_connected_components_8():
         stats[1:, cv2.CC_STAT_AREA].tolist()
     )
 
-    assert actual["num_components"] == count - 1
     assert actual_areas == expected_areas
 
+    # Compare bounding boxes
     actual_boxes = sorted(
         map(tuple, actual["stats"][:, :4].tolist())
     )
@@ -144,6 +148,7 @@ def test_connected_components_8():
 
     assert actual_boxes == expected_boxes
 
+    # Compare centroids
     actual_centroids = sorted(
         map(tuple, actual["centroids"].tolist())
     )
@@ -164,9 +169,9 @@ def test_connected_components_8():
 
 def test_connected_components_4():
     mask = np.array([
-        [1, 0, 0],
-        [0, 1, 0],
-        [0, 0, 1]
+        [255, 0, 0],
+        [0, 255, 0],
+        [0, 0, 255]
     ], dtype=np.uint8)
 
     actual = morphology.connected_components_numpy(
@@ -224,9 +229,97 @@ def test_invalid_connectivity():
             mask,
             connectivity=6
         )
+
     except ValueError:
         pass
+
     else:
         raise AssertionError(
             "Invalid connectivity should raise ValueError"
         )
+
+
+# =========================================================
+# 11. NumPy vs OpenCV Morphology
+# =========================================================
+
+def test_numpy_vs_opencv_morphology():
+
+    mask = np.zeros((9, 9), dtype=np.uint8)
+    mask[2:7, 2:7] = 255
+
+    operations = [
+        (
+            morphology.erosion_numpy,
+            morphology.apply_erosion
+        ),
+        (
+            morphology.dilation_numpy,
+            morphology.apply_dilation
+        ),
+        (
+            morphology.opening_numpy,
+            morphology.apply_opening
+        ),
+        (
+            morphology.closing_numpy,
+            morphology.apply_closing
+        )
+    ]
+
+    for numpy_function, opencv_function in operations:
+
+        expected = opencv_function(mask, kernel_size=3)
+        actual = numpy_function(mask, kernel_size=3)
+
+        assert np.array_equal(actual, expected)
+
+
+# =========================================================
+# 12. Ignore Pixels Preservation
+# =========================================================
+
+def test_ignore_pixels_preserved():
+
+    mask = np.zeros((7, 7), dtype=np.uint8)
+    mask[2:5, 2:5] = 255
+    mask[3, 3] = 127
+
+    operations = [
+        morphology.erosion_numpy,
+        morphology.dilation_numpy,
+        morphology.opening_numpy,
+        morphology.closing_numpy,
+        morphology.apply_erosion,
+        morphology.apply_dilation,
+        morphology.apply_opening,
+        morphology.apply_closing,
+        morphology.fill_holes,
+        morphology.fill_holes_numpy
+    ]
+
+    for operation in operations:
+
+        result = operation(mask)
+
+        assert np.all(result[mask == 127] == 127)
+
+
+# =========================================================
+# 13. Invalid Kernel Size
+# =========================================================
+
+def test_invalid_kernel_size():
+
+    for size in (0, -1, 2, 4):
+
+        try:
+            morphology.create_kernel(size)
+
+        except ValueError:
+            pass
+
+        else:
+            raise AssertionError(
+                f"Invalid kernel size accepted: {size}"
+            )
