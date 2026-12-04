@@ -613,4 +613,81 @@ def connected_components_numpy(mask, connectivity=8):
         "smallest_area": int(areas.min()) if len(areas) else 0,
         "average_area": float(areas.mean()) if len(areas) else 0
     }
+    
+# =========================================================
+# NumPy Hole Filling
+# =========================================================
+
+def fill_holes_numpy(mask):
+    """
+    Fill enclosed background regions using NumPy only.
+
+    Background connected to the image border is preserved.
+    Enclosed background regions are filled.
+    """
+
+    binary = to_binary_mask(mask)
+
+    if binary.ndim != 2:
+        raise ValueError("Mask must be a grayscale image.")
+
+    height, width = binary.shape
+
+    # Track background pixels connected to the border
+    exterior = np.zeros_like(binary, dtype=bool)
+
+    # 4-connectivity, matching scipy.ndimage default
+    neighbors = [
+        (-1, 0),
+        (1, 0),
+        (0, -1),
+        (0, 1)
+    ]
+
+    stack = []
+
+    # Add background pixels on all image borders
+    for col in range(width):
+        if binary[0, col] == 0:
+            stack.append((0, col))
+        if binary[height - 1, col] == 0:
+            stack.append((height - 1, col))
+
+    for row in range(height):
+        if binary[row, 0] == 0:
+            stack.append((row, 0))
+        if binary[row, width - 1] == 0:
+            stack.append((row, width - 1))
+
+    # Flood fill exterior background
+    while stack:
+        row, col = stack.pop()
+
+        if exterior[row, col]:
+            continue
+
+        if binary[row, col] == 1:
+            continue
+
+        exterior[row, col] = True
+
+        for dr, dc in neighbors:
+            nr = row + dr
+            nc = col + dc
+
+            if (
+                0 <= nr < height
+                and 0 <= nc < width
+                and not exterior[nr, nc]
+                and binary[nr, nc] == 0
+            ):
+                stack.append((nr, nc))
+
+    # Fill background pixels not connected to the border
+    result = binary.copy()
+    holes = (binary == 0) & (~exterior)
+    result[holes] = 1
+
+    return result.astype(np.uint8)
+
 
