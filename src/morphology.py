@@ -3,14 +3,19 @@ import cv2
 import numpy as np
 from scipy import ndimage
 
+
+# =========================================================
+# 1. Binary Mask Conversion
+# =========================================================
+
 def to_binary_mask(mask):
     """
     Extract lesion pixels only.
 
     Pixel values:
-    0   = Background
-    127 = Ignore / Uncertain
-    255 = Lesion / Foreground
+        0   = Background
+        127 = Ignore / Uncertain
+        255 = Lesion / Foreground
 
     Returns:
         Binary mask with values 0 and 1.
@@ -29,7 +34,7 @@ def to_255_mask(binary):
     Convert binary mask (0/1) to standard mask (0/255).
     """
 
-    return (np.asarray(binary, dtype=np.uint8) * 255)
+    return np.asarray(binary, dtype=np.uint8) * 255
 
 
 # =========================================================
@@ -124,7 +129,12 @@ def apply_erosion(mask, kernel_size=3):
         iterations=1
     )
 
-    return to_255_mask(result)
+    output = to_255_mask(result)
+
+    # Preserve Ignore pixels
+    output[np.asarray(mask) == 127] = 127
+
+    return output
 
 
 # =========================================================
@@ -147,7 +157,12 @@ def apply_dilation(mask, kernel_size=3):
         iterations=1
     )
 
-    return to_255_mask(result)
+    output = to_255_mask(result)
+
+    # Preserve Ignore pixels
+    output[np.asarray(mask) == 127] = 127
+
+    return output
 
 
 # =========================================================
@@ -173,7 +188,12 @@ def apply_opening(mask, kernel_size=3):
         iterations=1
     )
 
-    return to_255_mask(result)
+    output = to_255_mask(result)
+
+    # Preserve Ignore pixels
+    output[np.asarray(mask) == 127] = 127
+
+    return output
 
 
 # =========================================================
@@ -199,7 +219,12 @@ def apply_closing(mask, kernel_size=3):
         iterations=1
     )
 
-    return to_255_mask(result)
+    output = to_255_mask(result)
+
+    # Preserve Ignore pixels
+    output[np.asarray(mask) == 127] = 127
+
+    return output
 
 
 # =========================================================
@@ -210,15 +235,27 @@ def fill_holes(mask):
     """
     Fill enclosed background holes inside lesion regions.
 
+    Ignore pixels (127) are preserved.
+
     Returns:
-        Mask with values 0 and 255.
+        Mask with values 0, 127, and 255.
     """
 
-    binary = to_binary_mask(mask).astype(bool)
+    mask = np.asarray(mask)
+
+    if mask.ndim != 2:
+        raise ValueError("Mask must be a grayscale image.")
+
+    binary = (mask == 255)
 
     result = ndimage.binary_fill_holes(binary)
 
-    return to_255_mask(result.astype(np.uint8))
+    output = to_255_mask(result.astype(np.uint8))
+
+    # Preserve uncertain pixels
+    output[mask == 127] = 127
+
+    return output
 
 
 # =========================================================
@@ -258,13 +295,19 @@ def calculate_iou(original, processed):
     # Ground-truth lesion pixels
     gt = original == 255
 
-    # Convert predictions to binary
+    # Validate and convert predictions to binary
     unique_values = np.unique(processed)
 
     if np.isin(unique_values, [0, 1]).all():
         pred = processed == 1
-    else:
+
+    elif np.isin(unique_values, [0, 255]).all():
         pred = processed == 255
+
+    else:
+        raise ValueError(
+            "Prediction must contain only 0/1 or 0/255 values."
+        )
 
     # Evaluate only valid ground-truth pixels
     gt = gt[valid]
