@@ -206,7 +206,7 @@ def pipeline_c(image):
         if area >= MIN_COMPONENT_AREA:
             filtered[labels == label_id] = 255
 
-    return filtered * 255
+    return filtered 
 
 
 # ============================================================
