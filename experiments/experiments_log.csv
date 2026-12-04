@@ -23,3 +23,5 @@ exp_020,Ablation,enhancement,val,"brightness(beta=+20)",rejected,"Low positive s
 exp_021,Ablation,enhancement,val,"brightness(beta=-50)",rejected,"High negative shift darkens the image and causes shadow clipping/detail loss"
 exp_022,Ablation,enhancement,val,"brightness(beta=+50)",rejected,"High positive shift raises brightness toward highlight clipping"
 exp_023,Ablation,enhancement,val,"brightness(beta=+80)",rejected,"High positive shift causes highlight clipping and washes out lesion/leaf contrast"
+exp_024,Baseline_Trivial,baseline,development,fixed threshold 127 on raw gray,evaluated,Mean IoU=0.065116 across 168 development images
+exp_025,Baseline_Simple,baseline,development,Otsu threshold + opening 3x3,evaluated,Mean IoU=0.061026 across 168 development images; not better than trivial

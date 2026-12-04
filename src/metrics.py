@@ -21,3 +21,12 @@ def psnr(a, b, max_val=255.0):
     if m == 0:
         return float("inf")
     return float(10 * np.log10(max_val ** 2 / m))
+
+
+def infection_ratio(lesion, leaf):
+    leaf = np.asarray(leaf).astype(bool)
+    lesion = np.asarray(lesion).astype(bool)
+    area = int(leaf.sum())
+    if area == 0:
+        return 0.0
+    return int(np.logical_and(lesion, leaf).sum()) / area
