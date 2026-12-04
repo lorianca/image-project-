@@ -441,3 +441,68 @@ def calculate_iou(original, processed):
         if union > 0
         else 1.0
     )
+
+# =========================================================
+# NumPy Morphological Implementations
+# =========================================================
+
+def numpy_morphology(binary, kernel_size=3, operation="erosion"):
+
+    binary = np.asarray(binary, dtype=np.uint8)
+
+    if binary.ndim != 2:
+        raise ValueError("Input must be a 2D binary mask.")
+
+    if kernel_size <= 0 or kernel_size % 2 == 0:
+        raise ValueError("Kernel size must be a positive odd integer.")
+
+    if operation not in ("erosion", "dilation"):
+        raise ValueError("Invalid operation.")
+
+    pad = kernel_size // 2
+    pad_value = 1 if operation == "erosion" else 0
+
+    padded = np.pad(
+        binary,
+        pad,
+        mode="constant",
+        constant_values=pad_value
+    )
+
+    height, width = binary.shape
+    output = np.zeros_like(binary)
+
+    for i in range(height):
+        for j in range(width):
+
+            region = padded[
+                i:i + kernel_size,
+                j:j + kernel_size
+            ]
+
+            if operation == "erosion":
+                output[i, j] = np.all(region == 1)
+            else:
+                output[i, j] = np.any(region == 1)
+
+    return output
+
+
+def erosion_numpy(mask, kernel_size=3):
+    binary = to_binary_mask(mask)
+    return numpy_morphology(binary, kernel_size, "erosion")
+
+
+def dilation_numpy(mask, kernel_size=3):
+    binary = to_binary_mask(mask)
+    return numpy_morphology(binary, kernel_size, "dilation")
+
+
+def opening_numpy(mask, kernel_size=3):
+    eroded = erosion_numpy(mask, kernel_size)
+    return numpy_morphology(eroded, kernel_size, "dilation")
+
+
+def closing_numpy(mask, kernel_size=3):
+    dilated = dilation_numpy(mask, kernel_size)
+    return numpy_morphology(dilated, kernel_size, "erosion")
