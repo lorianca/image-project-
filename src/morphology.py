@@ -3,9 +3,19 @@ import cv2
 import numpy as np
 from scipy import ndimage
 
-
 def to_binary_mask(mask):
-    """Extract the foreground region (pixel value 255)."""
+    """
+    Extract lesion pixels only.
+
+    Pixel values:
+    0   = Background
+    127 = Ignore / Uncertain
+    255 = Lesion / Foreground
+
+    Returns:
+        Binary mask with values 0 and 1.
+    """
+
     mask = np.asarray(mask)
 
     if mask.ndim != 2:
@@ -14,8 +24,33 @@ def to_binary_mask(mask):
     return (mask == 255).astype(np.uint8)
 
 
+def to_255_mask(binary):
+    """
+    Convert binary mask (0/1) to standard mask (0/255).
+    """
+
+    return (np.asarray(binary, dtype=np.uint8) * 255)
+
+
+# =========================================================
+# 2. Connected Components Analysis
+# =========================================================
+
 def connected_components(mask, connectivity=8):
-    """Analyze connected components in a binary mask."""
+    """
+    Analyze connected components in a binary lesion mask.
+
+    Args:
+        mask: Original grayscale mask.
+        connectivity: 4 or 8 connectivity.
+
+    Returns:
+        Dictionary containing component statistics.
+    """
+
+    if connectivity not in (4, 8):
+        raise ValueError("Connectivity must be 4 or 8.")
+
     binary = to_binary_mask(mask)
 
     num_labels, labels, stats, centroids = (
@@ -25,6 +60,7 @@ def connected_components(mask, connectivity=8):
         )
     )
 
+    # Exclude background label (0)
     areas = stats[1:, cv2.CC_STAT_AREA]
 
     return {
@@ -38,47 +74,212 @@ def connected_components(mask, connectivity=8):
     }
 
 
-def apply_opening(mask, kernel_size=3):
-    """Apply Morphological Opening."""
-    binary = to_binary_mask(mask)
-    kernel = np.ones((kernel_size, kernel_size), np.uint8)
+# =========================================================
+# 3. Structuring Element
+# =========================================================
 
-    return cv2.morphologyEx(
-        binary, cv2.MORPH_OPEN, kernel
+def create_kernel(kernel_size=3):
+    """
+    Create a square structuring element.
+
+    Args:
+        kernel_size: Positive odd integer.
+
+    Returns:
+        Square uint8 kernel.
+    """
+
+    if (
+        not isinstance(kernel_size, (int, np.integer))
+        or kernel_size <= 0
+        or kernel_size % 2 == 0
+    ):
+        raise ValueError(
+            "Kernel size must be a positive odd integer."
+        )
+
+    return np.ones(
+        (kernel_size, kernel_size),
+        dtype=np.uint8
     )
 
+
+# =========================================================
+# 4. Morphological Erosion
+# =========================================================
+
+def apply_erosion(mask, kernel_size=3):
+    """
+    Apply morphological erosion.
+
+    Erosion shrinks foreground regions.
+    """
+
+    binary = to_binary_mask(mask)
+    kernel = create_kernel(kernel_size)
+
+    result = cv2.erode(
+        binary,
+        kernel,
+        iterations=1
+    )
+
+    return to_255_mask(result)
+
+
+# =========================================================
+# 5. Morphological Dilation
+# =========================================================
+
+def apply_dilation(mask, kernel_size=3):
+    """
+    Apply morphological dilation.
+
+    Dilation expands foreground regions.
+    """
+
+    binary = to_binary_mask(mask)
+    kernel = create_kernel(kernel_size)
+
+    result = cv2.dilate(
+        binary,
+        kernel,
+        iterations=1
+    )
+
+    return to_255_mask(result)
+
+
+# =========================================================
+# 6. Morphological Opening
+# =========================================================
+
+def apply_opening(mask, kernel_size=3):
+    """
+    Apply morphological opening.
+
+    Opening = Erosion followed by Dilation.
+
+    It helps remove small foreground regions.
+    """
+
+    binary = to_binary_mask(mask)
+    kernel = create_kernel(kernel_size)
+
+    result = cv2.morphologyEx(
+        binary,
+        cv2.MORPH_OPEN,
+        kernel,
+        iterations=1
+    )
+
+    return to_255_mask(result)
+
+
+# =========================================================
+# 7. Morphological Closing
+# =========================================================
 
 def apply_closing(mask, kernel_size=3):
-    """Apply Morphological Closing."""
-    binary = to_binary_mask(mask)
-    kernel = np.ones((kernel_size, kernel_size), np.uint8)
+    """
+    Apply morphological closing.
 
-    return cv2.morphologyEx(
-        binary, cv2.MORPH_CLOSE, kernel
+    Closing = Dilation followed by Erosion.
+
+    It helps fill small gaps inside foreground regions.
+    """
+
+    binary = to_binary_mask(mask)
+    kernel = create_kernel(kernel_size)
+
+    result = cv2.morphologyEx(
+        binary,
+        cv2.MORPH_CLOSE,
+        kernel,
+        iterations=1
     )
 
+    return to_255_mask(result)
+
+
+# =========================================================
+# 8. Hole Filling
+# =========================================================
 
 def fill_holes(mask):
-    """Apply Hole Filling to a binary mask."""
+    """
+    Fill enclosed background holes inside lesion regions.
+
+    Returns:
+        Mask with values 0 and 255.
+    """
+
     binary = to_binary_mask(mask).astype(bool)
 
-    return ndimage.binary_fill_holes(binary).astype(np.uint8)
+    result = ndimage.binary_fill_holes(binary)
 
+    return to_255_mask(result.astype(np.uint8))
+
+
+# =========================================================
+# 9. Intersection over Union (IoU)
+# =========================================================
 
 def calculate_iou(original, processed):
-    """Calculate IoU between original and processed masks."""
-    original = np.asarray(original) > 0
-    processed = np.asarray(processed) > 0
+    """
+    Calculate Intersection over Union (IoU).
+
+    Ground-truth rules:
+        0   = Background
+        127 = Ignore / Uncertain
+        255 = Lesion
+
+    Ignore pixels (127) are excluded from evaluation.
+
+    Predictions can be encoded as:
+        0/1 or 0/255.
+
+    Returns:
+        IoU score between 0 and 1.
+    """
+
+    original = np.asarray(original)
+    processed = np.asarray(processed)
+
+    if original.ndim != 2 or processed.ndim != 2:
+        raise ValueError("Masks must be grayscale images.")
 
     if original.shape != processed.shape:
         raise ValueError("Mask dimensions must match.")
 
+    # Ignore uncertain ground-truth pixels
+    valid = original != 127
+
+    # Ground-truth lesion pixels
+    gt = original == 255
+
+    # Convert predictions to binary
+    unique_values = np.unique(processed)
+
+    if np.isin(unique_values, [0, 1]).all():
+        pred = processed == 1
+    else:
+        pred = processed == 255
+
+    # Evaluate only valid ground-truth pixels
+    gt = gt[valid]
+    pred = pred[valid]
+
     intersection = np.logical_and(
-        original, processed
+        gt, pred
     ).sum()
 
     union = np.logical_or(
-        original, processed
+        gt, pred
     ).sum()
 
-    return float(intersection / union) if union > 0 else 1.0
+    return (
+        float(intersection / union)
+        if union > 0
+        else 1.0
+    )
