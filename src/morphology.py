@@ -110,6 +110,121 @@ def create_kernel(kernel_size=3):
 
 
 # =========================================================
+# 4. NumPy Morphological Implementations
+# =========================================================
+
+def _numpy_binary_operation(binary, kernel_size, operation):
+    """
+    Apply binary erosion or dilation using NumPy only.
+    Outside-image pixels:
+        Erosion: 1
+        Dilation: 0
+    """
+
+    kernel = create_kernel(kernel_size)
+    pad = kernel_size // 2
+
+    pad_value = 1 if operation == "erosion" else 0
+
+    padded = np.pad(
+        binary,
+        pad_width=pad,
+        mode="constant",
+        constant_values=pad_value
+    )
+
+    height, width = binary.shape
+    output = np.zeros_like(binary, dtype=np.uint8)
+
+    for i in range(height):
+        for j in range(width):
+
+            region = padded[
+                i:i + kernel_size,
+                j:j + kernel_size
+            ]
+
+            if operation == "erosion":
+                output[i, j] = np.all(region == 1)
+
+            elif operation == "dilation":
+                output[i, j] = np.any(region == 1)
+
+    return output
+
+
+def erosion_numpy(mask, kernel_size=3):
+    """Apply erosion using NumPy."""
+
+    mask = np.asarray(mask)
+    binary = to_binary_mask(mask)
+
+    result = _numpy_binary_operation(
+        binary, kernel_size, "erosion"
+    )
+
+    output = to_255_mask(result)
+    output[mask == 127] = 127
+
+    return output
+
+
+def dilation_numpy(mask, kernel_size=3):
+    """Apply dilation using NumPy."""
+
+    mask = np.asarray(mask)
+    binary = to_binary_mask(mask)
+
+    result = _numpy_binary_operation(
+        binary, kernel_size, "dilation"
+    )
+
+    output = to_255_mask(result)
+    output[mask == 127] = 127
+
+    return output
+
+
+def opening_numpy(mask, kernel_size=3):
+    """Opening = Erosion followed by Dilation."""
+
+    mask = np.asarray(mask)
+    binary = to_binary_mask(mask)
+
+    eroded = _numpy_binary_operation(
+        binary, kernel_size, "erosion"
+    )
+
+    result = _numpy_binary_operation(
+        eroded, kernel_size, "dilation"
+    )
+
+    output = to_255_mask(result)
+    output[mask == 127] = 127
+
+    return output
+
+
+def closing_numpy(mask, kernel_size=3):
+    """Closing = Dilation followed by Erosion."""
+
+    mask = np.asarray(mask)
+    binary = to_binary_mask(mask)
+
+    dilated = _numpy_binary_operation(
+        binary, kernel_size, "dilation"
+    )
+
+    result = _numpy_binary_operation(
+        dilated, kernel_size, "erosion"
+    )
+
+    output = to_255_mask(result)
+    output[mask == 127] = 127
+
+    return output
+
+# =========================================================
 # 4. Morphological Erosion
 # =========================================================
 
