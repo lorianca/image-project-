@@ -1,0 +1,200 @@
+Hand-Worked Examples of Morphological Operations
+1. Objective
+The objective of this example is to manually demonstrate three morphological operations on a small binary image:
+
+Erosion
+Dilation
+Opening
+All calculations are performed manually using a 3×3 Structuring Element (SE).
+
+2. Given Data
+2.1 Input Matrix (A)
+The input is a 7×7 binary matrix.
+
+1 represents foreground (object).
+0 represents background.
+A =
+
+0 0 0 0 0 0 1
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 0 0 0 0 0 0
+2.2 Structuring Element (SE)
+A 3×3 square Structuring Element is used:
+
+SE =
+
+1 1 1
+1 1 1
+1 1 1
+2.3 Anchor Position
+The anchor is located at the center of the Structuring Element.
+
+0 0 0
+0 X 0
+0 0 0
+Anchor position: (1, 1) using zero-based indexing.
+The center of the SE is aligned with the current input pixel.
+Pixels outside the image boundaries are considered background (0).
+3. Erosion Operation
+3.1 Definition
+Erosion removes foreground pixels from the boundaries of an object.
+
+A pixel in the output becomes 1 only if all pixels covered by the Structuring Element are 1 in the input image.
+
+3.2 Mathematical Formula
+A ⊖ B = {z | B shifted to z is completely contained in A}
+
+3.3 Manual Calculation
+The 3×3 Structuring Element moves across the input matrix.
+
+For each position:
+
+If all 9 corresponding pixels are 1, the output pixel is 1.
+Otherwise, the output pixel is 0.
+Example 1: Valid position
+
+Consider the position at row 2, column 2 (zero-based indexing).
+
+The corresponding neighborhood is:
+
+1 1 1
+1 1 1
+1 1 1
+All 9 pixels are 1.
+
+Therefore, the output is 1.
+
+Example 2: Invalid position
+
+At the isolated foreground pixel, the surrounding neighborhood contains background pixels.
+
+Therefore, the output is 0.
+
+3.4 Final Erosion Result
+Erosion(A) =
+
+0 0 0 0 0 0 0
+0 0 0 0 0 0 0
+0 0 1 1 1 0 0
+0 0 1 1 1 0 0
+0 0 1 1 1 0 0
+0 0 0 0 0 0 0
+0 0 0 0 0 0 0
+Observation: Erosion shrinks the main object by removing boundary pixels and eliminates the isolated foreground pixel.
+
+4. Dilation Operation
+4.1 Definition
+Dilation expands foreground regions.
+
+A pixel in the output becomes 1 if at least one pixel covered by the Structuring Element is 1 in the input image.
+
+4.2 Mathematical Formula
+A ⊕ B = {z | the shifted Structuring Element intersects A}
+
+4.3 Manual Calculation
+For each position:
+
+If at least one of the 9 corresponding pixels is 1, the output pixel is 1.
+If all 9 pixels are 0, the output pixel is 0.
+Example 1: Position near the object
+
+Consider a background pixel immediately above the main object.
+
+Its neighborhood contains foreground pixels:
+
+0 0 0
+0 1 1
+0 1 1
+At least one pixel is 1.
+
+Therefore, the output is 1.
+
+Example 2: Position far from the object
+
+0 0 0
+0 0 0
+0 0 0
+All pixels are 0.
+
+Therefore, the output is 0.
+
+4.4 Final Dilation Result
+Dilation(A) =
+
+1 1 1 1 1 1 1
+1 1 1 1 1 1 1
+1 1 1 1 1 1 1
+1 1 1 1 1 1 1
+1 1 1 1 1 1 1
+1 1 1 1 1 1 1
+0 1 1 1 1 1 0
+Observation: Dilation expands the foreground object by adding pixels around its boundaries. The isolated foreground pixel also expands.
+
+5. Opening Operation
+5.1 Definition
+Opening is a morphological operation consisting of two consecutive steps:
+
+Erosion
+Dilation
+Opening removes small isolated foreground regions while preserving larger objects.
+
+5.2 Mathematical Formula
+A ○ B = (A ⊖ B) ⊕ B
+
+5.3 Manual Calculation
+Step 1: Apply Erosion
+
+First, apply erosion to the original input matrix.
+
+Erosion(A) =
+
+0 0 0 0 0 0 0
+0 0 0 0 0 0 0
+0 0 1 1 1 0 0
+0 0 1 1 1 0 0
+0 0 1 1 1 0 0
+0 0 0 0 0 0 0
+0 0 0 0 0 0 0
+The isolated foreground pixel disappears because it cannot contain the complete 3×3 Structuring Element.
+
+Step 2: Apply Dilation
+
+Apply dilation to the erosion result using the same Structuring Element.
+
+Dilation(Erosion(A)) =
+
+0 0 0 0 0 0 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 0 0 0 0 0 0
+5.4 Final Opening Result
+Opening(A) =
+
+0 0 0 0 0 0 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 1 1 1 1 1 0
+0 0 0 0 0 0 0
+Observation: Opening removes the isolated foreground pixel while preserving the main object.
+
+6. Comparison of Results
+Operation	Main Effect	Result
+Erosion	Shrinks foreground regions	Object becomes smaller
+Dilation	Expands foreground regions	Object becomes larger
+Opening	Erosion followed by Dilation	Removes isolated small foreground regions
+7. Conclusion
+This hand-worked example demonstrates the behavior of three basic morphological operations using a 3×3 square Structuring Element.
+
+Erosion removes boundary pixels and shrinks objects.
+Dilation expands objects by adding foreground pixels.
+Opening removes small isolated foreground regions while preserving larger objects.
+These operations are useful in the Field-PDD project for refining binary lesion masks and reducing unwanted foreground noise.
