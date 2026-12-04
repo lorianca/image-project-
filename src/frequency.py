@@ -39,3 +39,29 @@ def apply_gaussian_lpf(
   lpf_image = np.clip(np.abs(reconstructed), 0, 255).round().astype(np.uint8)
 
   return spectrum, lpf_image
+def apply_frequency_filter(
+    gray: np.ndarray,
+    filter_type: str = "gaussian_lpf",
+    d0: float = 35.0,
+) -> tuple[np.ndarray, np.ndarray]:
+  """Apply a 2D frequency-domain filter ('gaussian_lpf' or 'ideal_lpf')."""
+  if filter_type == "gaussian_lpf":
+    return apply_gaussian_lpf(gray, d0=d0)
+
+  if filter_type == "ideal_lpf":
+    gray_float = gray.astype(np.float32)
+    f_shift = np.fft.fftshift(np.fft.fft2(gray_float))
+    spectrum = centred_spectrum(gray)
+
+    rows, cols = gray.shape
+    u = np.arange(rows) - rows / 2.0
+    v = np.arange(cols) - cols / 2.0
+    u_grid, v_grid = np.meshgrid(u, v, indexing="ij")
+    dist = np.sqrt(u_grid**2 + v_grid**2)
+    mask = (dist <= d0).astype(np.float32)
+
+    reconstructed = np.fft.ifft2(np.fft.ifftshift(f_shift * mask))
+    filtered_img = np.clip(np.abs(reconstructed), 0, 255).round().astype(np.uint8)
+    return spectrum, filtered_img
+
+  raise ValueError(f"Unsupported frequency filter: {filter_type}") 
