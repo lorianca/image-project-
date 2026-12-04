@@ -26,20 +26,24 @@ def load_mask(mask):
     """
 
     if isinstance(mask, (str, Path)):
+        mask_path = str(mask)
+
         mask = cv2.imread(
-            str(mask),
+            mask_path,
             cv2.IMREAD_GRAYSCALE
         )
 
         if mask is None:
             raise FileNotFoundError(
-                f"Could not read mask: {mask}"
+                f"Could not read mask: {mask_path}"
             )
 
     mask = np.asarray(mask)
 
     if mask.ndim != 2:
-        raise ValueError("Masks must be 2D grayscale arrays.")
+        raise ValueError(
+            "Masks must be 2D grayscale arrays."
+        )
 
     return mask
 
@@ -66,52 +70,78 @@ def evaluate_single_image(prediction, ground_truth):
             f"ground_truth={ground_truth.shape}"
         )
 
-    valid_values = [0, 1, 255]
+    # Validate prediction values
+    valid_prediction_values = [0, 1, 255]
 
     if not np.isin(
         np.unique(prediction),
-        valid_values
+        valid_prediction_values
     ).all():
         raise ValueError(
             "Prediction must contain only 0, 1, or 255."
         )
 
+    # Validate ground-truth values
+    valid_ground_truth_values = [0, 127, 255]
+
+    if not np.isin(
+        np.unique(ground_truth),
+        valid_ground_truth_values
+    ).all():
+        raise ValueError(
+            "Ground truth must contain only 0, 127, or 255."
+        )
+
+    # Exclude ignore pixels
+    valid_pixels = ground_truth != 127
+
+    # Lesion pixels only
+    gt_lesion = ground_truth == 255
+
+    # Convert prediction to binary lesion mask
+    predicted_lesion = prediction > 0
+
+    # Calculate intersection and union on valid pixels only
+    intersection = (
+        predicted_lesion & gt_lesion
+    ) & valid_pixels
+
+    union = (
+        predicted_lesion | gt_lesion
+    ) & valid_pixels
+
+    # Calculate IoU
     iou = calculate_iou(
         ground_truth,
         prediction
     )
 
-    valid_pixels = ground_truth != 127
-
-    gt_lesion = ground_truth == 255
-
-    if np.isin(np.unique(prediction), [0, 1]).all():
-        predicted_lesion = prediction == 1
-    else:
-        predicted_lesion = prediction == 255
-
-    intersection = np.logical_and(
-        predicted_lesion,
-        gt_lesion
-    ) & valid_pixels
-
-    union = np.logical_or(
-        predicted_lesion,
-        gt_lesion
-    ) & valid_pixels
-
     return {
         "iou": float(iou),
+
         "gt_lesion_pixels": int(
             np.sum(gt_lesion & valid_pixels)
         ),
+
         "predicted_lesion_pixels": int(
             np.sum(predicted_lesion & valid_pixels)
         ),
-        "intersection_pixels": int(intersection.sum()),
-        "union_pixels": int(union.sum()),
-        "valid_pixels": int(valid_pixels.sum()),
-        "ignored_pixels": int((ground_truth == 127).sum())
+
+        "intersection_pixels": int(
+            intersection.sum()
+        ),
+
+        "union_pixels": int(
+            union.sum()
+        ),
+
+        "valid_pixels": int(
+            valid_pixels.sum()
+        ),
+
+        "ignored_pixels": int(
+            (ground_truth == 127).sum()
+        )
     }
 
 
@@ -137,7 +167,10 @@ def evaluate_records(records, output_dir):
     """
 
     output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
     results = []
 
@@ -162,7 +195,7 @@ def evaluate_records(records, output_dir):
 
     results_df = pd.DataFrame(results)
 
-    # Per-image results
+    # Save per-image results
     results_df.to_csv(
         output_dir / "per_image_results.csv",
         index=False
@@ -194,4 +227,8 @@ def evaluate_records(records, output_dir):
         index=False
     )
 
-    return results_df, class_summary, split_summary
+    return (
+        results_df,
+        class_summary,
+        split_summary
+    )
