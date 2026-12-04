@@ -506,3 +506,111 @@ def opening_numpy(mask, kernel_size=3):
 def closing_numpy(mask, kernel_size=3):
     dilated = dilation_numpy(mask, kernel_size)
     return numpy_morphology(dilated, kernel_size, "erosion")
+    
+# =========================================================
+# NumPy Connected Components
+# =========================================================
+
+def connected_components_numpy(mask, connectivity=8):
+    """
+    Find connected components using NumPy and flood fill.
+
+    Args:
+        mask: Original grayscale mask.
+        connectivity: 4 or 8.
+
+    Returns:
+        Dictionary containing component statistics.
+    """
+
+    if connectivity not in (4, 8):
+        raise ValueError("Connectivity must be 4 or 8.")
+
+    binary = to_binary_mask(mask)
+
+    height, width = binary.shape
+    labels = np.zeros((height, width), dtype=np.int32)
+
+    if connectivity == 8:
+        neighbors = [
+            (-1, -1), (-1, 0), (-1, 1),
+            (0, -1),           (0, 1),
+            (1, -1),  (1, 0),  (1, 1)
+        ]
+    else:
+        neighbors = [
+            (-1, 0), (1, 0),
+            (0, -1), (0, 1)
+        ]
+
+    current_label = 0
+
+    # Scan the image
+    for row in range(height):
+        for col in range(width):
+
+            if binary[row, col] == 0 or labels[row, col] != 0:
+                continue
+
+            current_label += 1
+            labels[row, col] = current_label
+
+            stack = [(row, col)]
+
+            # Flood fill
+            while stack:
+                r, c = stack.pop()
+
+                for dr, dc in neighbors:
+                    nr = r + dr
+                    nc = c + dc
+
+                    if (
+                        0 <= nr < height
+                        and 0 <= nc < width
+                        and binary[nr, nc] == 1
+                        and labels[nr, nc] == 0
+                    ):
+                        labels[nr, nc] = current_label
+                        stack.append((nr, nc))
+
+    # Calculate component statistics
+    stats = []
+    centroids = []
+
+    for label in range(1, current_label + 1):
+
+        rows, cols = np.where(labels == label)
+
+        left = int(cols.min())
+        top = int(rows.min())
+        box_width = int(cols.max() - left + 1)
+        box_height = int(rows.max() - top + 1)
+        area = int(len(rows))
+
+        stats.append([
+            left, top, box_width, box_height, area
+        ])
+
+        centroids.append([
+            float(cols.mean()),
+            float(rows.mean())
+        ])
+
+    stats = np.array(stats, dtype=np.int32).reshape(-1, 5)
+    centroids = np.array(
+        centroids, dtype=np.float64
+    ).reshape(-1, 2)
+
+    areas = stats[:, 4]
+
+    return {
+        "num_components": current_label,
+        "labels": labels,
+        "stats": stats,
+        "centroids": centroids,
+        "largest_area": int(areas.max()) if len(areas) else 0,
+        "smallest_area": int(areas.min()) if len(areas) else 0,
+        "average_area": float(areas.mean()) if len(areas) else 0
+    }
+
