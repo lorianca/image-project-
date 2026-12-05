@@ -26,3 +26,7 @@ exp_024,Ablation,enhancement,val,contrast(alpha=0.8),rejected,"Low contrast fact
 exp_025,Ablation,enhancement,val,contrast(alpha=1.2),rejected,"Moderate contrast boost helps slightly but lacks local adaptive detail enhancement of CLAHE on L channel"
 exp_026,Ablation,enhancement,val,contrast(alpha=1.5),rejected,"Higher contrast stretches midtones but risks clipping bright/dark regions and amplifying background noise"
 exp_027,Ablation,enhancement,val,"contrast(alpha=1.2, beta=15)",rejected,"Linear brightness/contrast scaling alone does not match local contrast refinement of gamma=0.7 + CLAHE(2.0) on L"
+exp_028,Spatial_Restoration,restoration,val,"noise=salt_and_pepper",evaluated,"n=10: noisy_PSNR=15.99 dB, spatial_median_PSNR=29.95 dB, freq_gaussian_lpf_PSNR=22.06 dB"
+exp_029,Frequency_Filtering,frequency_filter,val,"noise=salt_and_pepper",evaluated,"n=10: noisy_PSNR=15.99 dB, freq_gaussian_lpf_PSNR=22.06 dB, spatial_median_PSNR=29.95 dB"
+exp_030,Spatial_Restoration,restoration,val,"noise=gaussian",evaluated,"n=10: noisy_PSNR=19.98 dB, spatial_median_PSNR=25.72 dB, freq_gaussian_lpf_PSNR=25.83 dB"
+exp_031,Frequency_Filtering,frequency_filter,val,"noise=gaussian",evaluated,"n=10: noisy_PSNR=19.98 dB, freq_gaussian_lpf_PSNR=25.83 dB, spatial_median_PSNR=25.72 dB"
