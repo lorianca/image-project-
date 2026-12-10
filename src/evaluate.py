@@ -7,8 +7,7 @@ Ground-truth mask encoding:
     127 = Ignore
     255 = Lesion
 
-IoU is calculated only on valid pixels.
-Ignore pixels (127) are excluded.
+Ignore pixels (127) are excluded from evaluation.
 """
 
 from pathlib import Path
@@ -16,8 +15,6 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pandas as pd
-
-from src.morphology import calculate_iou
 
 
 # ============================================================
@@ -75,58 +72,102 @@ def evaluate_single_image(prediction, ground_truth):
 
     if prediction.shape != ground_truth.shape:
         raise ValueError(
-            f"Shape mismatch: prediction={prediction.shape}, "
-            f"ground_truth={ground_truth.shape}"
+            "Prediction and ground truth dimensions must match."
         )
 
     # Validate prediction values
+
     if not np.isin(
         np.unique(prediction), [0, 1, 255]
     ).all():
+
         raise ValueError(
             "Prediction must contain only 0, 1, or 255."
         )
 
-    # Validate ground-truth values
+    # Validate ground truth values
+
     if not np.isin(
         np.unique(ground_truth), [0, 127, 255]
     ).all():
+
         raise ValueError(
             "Ground truth must contain only 0, 127, or 255."
         )
 
-    # Calculate metrics using the shared IoU function
-    metrics = calculate_iou(
-        ground_truth,
-        prediction
+    # Exclude ignore pixels
+
+    valid = ground_truth != 127
+
+    gt = ground_truth == 255
+
+    if np.isin(
+        np.unique(prediction), [0, 1]
+    ).all():
+
+        pred = prediction == 1
+
+    else:
+
+        pred = prediction == 255
+
+    gt = gt[valid]
+    pred = pred[valid]
+
+    # Calculate pixel counts
+
+    intersection = np.logical_and(
+        gt, pred
+    ).sum()
+
+    union = np.logical_or(
+        gt, pred
+    ).sum()
+
+    gt_pixels = int(gt.sum())
+    pred_pixels = int(pred.sum())
+
+    # IoU
+
+    iou = (
+        float(intersection / union)
+        if union > 0 else 1.0
+    )
+
+    # Dice
+
+    dice_denominator = gt_pixels + pred_pixels
+
+    dice = (
+        float(2 * intersection / dice_denominator)
+        if dice_denominator > 0 else 1.0
+    )
+
+    # Precision
+
+    precision = (
+        float(intersection / pred_pixels)
+        if pred_pixels > 0 else 0.0
+    )
+
+    # Recall
+
+    recall = (
+        float(intersection / gt_pixels)
+        if gt_pixels > 0 else 0.0
     )
 
     return {
-        "iou": metrics["iou"],
-
-        "gt_lesion_pixels": metrics[
-            "ground_truth_lesion_pixels"
-        ],
-
-        "predicted_lesion_pixels": metrics[
-            "predicted_lesion_pixels"
-        ],
-
-        "intersection_pixels": metrics[
-            "intersection_pixels"
-        ],
-
-        "union_pixels": metrics[
-            "union_pixels"
-        ],
-
-        "valid_pixels": metrics[
-            "valid_pixels"
-        ],
-
-        "ignored_pixels": metrics[
-            "ignored_pixels"
-        ]
+        "iou": iou,
+        "dice": dice,
+        "precision": precision,
+        "recall": recall,
+        "gt_lesion_pixels": gt_pixels,
+        "predicted_lesion_pixels": pred_pixels,
+        "intersection_pixels": int(intersection),
+        "union_pixels": int(union),
+        "valid_pixels": int(valid.sum()),
+        "ignored_pixels": int((~valid).sum())
     }
 
 
@@ -145,14 +186,11 @@ def evaluate_records(records, output_dir):
         prediction
         ground_truth
 
-    Prediction and ground_truth can be:
-        - NumPy arrays
-        - Image file paths
-
     Returns:
         results_df
         class_summary
         split_summary
+        global_summary
     """
 
     output_dir = Path(output_dir)
@@ -186,16 +224,24 @@ def evaluate_records(records, output_dir):
     results_df = pd.DataFrame(results)
 
     # Save per-image results
+
     results_df.to_csv(
         output_dir / "per_image_results.csv",
         index=False
     )
 
     # Class-wise summary
+
     class_summary = (
         results_df
-        .groupby(["split", "class"])["iou"]
-        .agg(["count", "mean", "median", "std"])
+        .groupby(["split", "class"])
+        .agg(
+            count=("iou", "count"),
+            mean_iou=("iou", "mean"),
+            mean_dice=("dice", "mean"),
+            mean_precision=("precision", "mean"),
+            mean_recall=("recall", "mean")
+        )
         .reset_index()
     )
 
@@ -205,10 +251,17 @@ def evaluate_records(records, output_dir):
     )
 
     # Split-wise summary
+
     split_summary = (
         results_df
-        .groupby("split")["iou"]
-        .agg(["count", "mean", "median", "std"])
+        .groupby("split")
+        .agg(
+            count=("iou", "count"),
+            mean_iou=("iou", "mean"),
+            mean_dice=("dice", "mean"),
+            mean_precision=("precision", "mean"),
+            mean_recall=("recall", "mean")
+        )
         .reset_index()
     )
 
@@ -217,8 +270,64 @@ def evaluate_records(records, output_dir):
         index=False
     )
 
+    # Global metrics using total pixel counts
+
+    total_intersection = int(
+        results_df["intersection_pixels"].sum()
+    )
+
+    total_union = int(
+        results_df["union_pixels"].sum()
+    )
+
+    total_gt = int(
+        results_df["gt_lesion_pixels"].sum()
+    )
+
+    total_pred = int(
+        results_df["predicted_lesion_pixels"].sum()
+    )
+
+    global_iou = (
+        total_intersection / total_union
+        if total_union > 0 else 1.0
+    )
+
+    global_dice = (
+        2 * total_intersection / (total_gt + total_pred)
+        if (total_gt + total_pred) > 0 else 1.0
+    )
+
+    global_precision = (
+        total_intersection / total_pred
+        if total_pred > 0 else 0.0
+    )
+
+    global_recall = (
+        total_intersection / total_gt
+        if total_gt > 0 else 0.0
+    )
+
+    global_summary = pd.DataFrame([{
+        "total_images": len(results_df),
+        "global_iou": global_iou,
+        "global_dice": global_dice,
+        "global_precision": global_precision,
+        "global_recall": global_recall,
+        "total_gt_lesion_pixels": total_gt,
+        "total_predicted_lesion_pixels": total_pred,
+        "total_intersection_pixels": total_intersection,
+        "total_union_pixels": total_union
+    }])
+
+    global_summary.to_csv(
+        output_dir / "global_summary.csv",
+        index=False
+    )
+
     return (
         results_df,
         class_summary,
-        split_summary
+        split_summary,
+        global_summary
     )
