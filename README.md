@@ -241,21 +241,19 @@ The evaluation produced:
 - Recall: 0.814882
 - Mean Latency: 2.695768 ms/frame
 
-### 10.5 Evaluation Output Files
+### 10.5 Evaluation Results
 
-The evaluation generates CSV files containing per-image, class-wise, and global results.
+The final evaluation was performed on the held-out test set containing 36 images, with 12 images from each disease class.
 
-```text
-results/
-└── test/
-    ├── pipeline_a/
-    │   ├── test_per_image.csv
-    │   ├── test_class_summary.csv
-    │   └── test_global_summary.csv
-    ├── test_all_per_image.csv
-    └── test_final_comparison.csv
-```
+The evaluation compared the three pipelines (A, B, and C) using the following metrics:
 
+- Global IoU
+- Dice Score
+- Precision
+- Recall
+- Average Inference Latency per Image
+
+The results are summarized in **Section 6.1 – Final Locked Pipeline Evaluation on Test Set** of the project report. The test evaluation was conducted independently to assess the final performance of each pipeline.
 ## 11. Testing
 
 Unit tests are available for the implemented morphology, evaluation metrics, and segmentation functions.
