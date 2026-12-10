@@ -1,170 +1,321 @@
-# image-project-Field-PDD
-### Classical Image Processing Pipeline for Field-PDD Leaf Lesion Quantification
+# Image Processing Project – Field-PDD
 
-## Problem Statement & Dataset
+## Project Overview
 
-Using the Field-PDD dataset of real-world leaf images with pixel-level ground-truth masks, this project builds a classical image-processing pipeline to segment diseased regions and measure lesion area and infection ratio.
+This project focuses on classical digital image processing techniques for detecting and segmenting plant leaf diseases using the Field-PDD dataset.
 
-Real-world field images may suffer from practical visual issues, including uneven illumination or glare, low contrast, blur and varying sharpness, noise, and holes, gaps, or touching regions after thresholding. These challenges make a single global threshold or a single filter insufficient for reliable segmentation.
+The main objective is to generate binary lesion masks from leaf images and evaluate the segmentation performance using quantitative metrics.
 
-## Target User & Task
+## 1. Problem Statement and Dataset
 
-**Target Users:** Agronomists and crop monitoring engineers.
+The project uses the Field-PDD dataset, which contains 240 RGB leaf images with pixel-level ground-truth masks.
 
-**Task:** Given an RGB field image of a plant leaf, the system aims to output a cleaned binary lesion mask (`0/1`) and quantify the lesion area and infection ratio.
+The dataset includes three disease classes:
 
-## Primary Metric
+- `wheat_stripe_rust`
+- `soybean_bacterial_blight`
+- `cedar_apple_rust`
 
-**Intersection over Union (IoU)** between the predicted lesion mask and the pixel-level ground truth.
+**Dataset source:** [Field-PDD Dataset – Kaggle](https://www.kaggle.com/datasets/alexzcheny/testdataset)
 
-IoU is the primary evaluation metric because both missed lesions (false negatives) and false detections (false positives) affect segmentation quality and disease severity estimates.
+**License:** CC BY-NC 4.0
 
-## Dataset
+### Dataset Split
 
-**Field-PDD:** 240 real-world leaf images with pixel-level ground-truth masks.
+| Split | Images | Images per Class |
+|---|---:|---:|
+| Training | 168 | 56 |
+| Validation | 36 | 12 |
+| Test | 36 | 12 |
+| **Total** | **240** | **80** |
 
+### Ground-Truth Mask Values
 
-- **Source:**
-https://www.kaggle.com/datasets/alexzcheny/testdataset
-- **Licence:**
-  [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)
+The ground-truth masks use the following pixel values:
 
-## Results Table
+- `0`: Background
+- `127`: Ignore / uncertain pixels
+- `255`: Lesion foreground
 
-The following table compares the performance of the two baseline methods and the three proposed processing pipelines on the Development (Dev) and Test datasets.
+Pixels with value `127` are excluded from evaluation. The ground-truth lesion region is defined using `mask == 255`.
 
-Results will be updated after completing the implementation and running the evaluation script.
+## 2. Target User and Task
 
-| Method / Pipeline | Split | Mean IoU | PSNR | MSE | Lesion Area / Infection Ratio Error |
-|---|---|---|---|---|---|
-| Trivial Baseline | Dev | TBD | N/A | N/A | TBD |
-| Trivial Baseline | Test | TBD | N/A | N/A | TBD |
-| Simple Baseline | Dev | TBD | N/A | N/A | TBD |
-| Simple Baseline | Test | TBD | N/A | N/A | TBD |
-| Pipeline A | Dev | 0.092503 | TBD | TBD | TBD |
-| Pipeline A | Test | 0.104894 | TBD | TBD | TBD |
-| Pipeline B | Dev |  0.084345 | TBD | TBD | TBD |
-| Pipeline B | Test |Not verified | TBD | TBD | TBD |
-| Pipeline C | Dev | 0.093082 | TBD | TBD | TBD |
-| Pipeline C | Test | TBD | TBD | TBD | TBD |
+The intended users are researchers and developers working on plant disease image analysis.
 
-*Note: PSNR and MSE are applicable only when image restoration quality is evaluated against a suitable reference image.*
+**Input:** RGB leaf image.
 
-## Pipeline Components
+**Output:** Binary lesion segmentation mask.
 
-The following table summarizes the main components of the baselines and proposed pipelines. The final methods should match the actual implementation.
+The system aims to identify diseased regions and estimate their area.
 
-## Pipeline Components
+## 3. Evaluation Metrics
 
-| Method | Enhancement | Restoration | Segmentation | Morphology | Measurement |
-|---|---|---|---|---|---|
-| Trivial Baseline | None | None | Global Threshold (127) | None | Pixel Count |
-| Simple Baseline | None | None | Otsu Thresholding | 3×3 Opening | Pixel Count |
-| Pipeline A | Gamma Correction (γ = 0.7) | None | Global / Otsu Thresholding | None | Pixel Count |
-| Pipeline B | Gamma Correction / CLAHE | Median / Gaussian Filtering | Adaptive Thresholding / Edge Detection | None | Pixel Count |
-| Pipeline C | Enhancement from Pipeline B | Noise Removal | Adaptive / Edge-based Segmentation | Opening, Closing, Hole Filling | Connected Components / Area Filtering |
+The primary evaluation metric is Intersection over Union (IoU).
 
-- **Degradation & Restoration (`src/data.py`, `src/restoration.py`):** Controlled noise generation (`degrade_image`) and 3x3 median filtering in NumPy (`median_numpy_3x3`).
-- **Frequency Analysis (`src/frequency.py`):** Centred Fourier log-magnitude spectrum (`centred_spectrum`) and 2D Gaussian low-pass filter (`gaussian_lpf`).
+Additional metrics include:
 
-## Segmentation Baselines (Checkpoint 2)
+- Dice Score
+- Precision
+- Recall
+- Inference Latency (ms/frame)
 
-NumPy thresholding implementations, baseline segmentation methods, IoU evaluation, and CSV experiment logging for the segmentation work package.
+Evaluation excludes ignored ground-truth pixels.
 
-### Input & Output Conventions
+## 4. Experimental Results
 
-- **Input images:** Non-empty **2D `uint8`** grayscale arrays (`0..255`).
-- **Output masks:** Binary `uint8` arrays (`0` or `1`, where `1` is foreground).
-- **Foreground polarity (`foreground`):**
-  - `"bright"` (default): pixels strictly greater than threshold (`> T`).
-  - `"dark"`: pixels less than or equal to threshold (`<= T`).
+### 4.1 Validation Results
 
-### Key Functions
+The following table presents the validation results for the three pipeline configurations.
 
-- `validate_image(image)` & `check_foreground(foreground)`: Input validation helpers.
-- `global_threshold(image, threshold=127, foreground="bright")`: Fixed global thresholding (`0..255`).
-- `otsu_threshold(image)`: Between-class variance maximization in NumPy (returns integer threshold `0..255`).
-- `verify_otsu(image)`: Compares NumPy Otsu threshold and binary mask against `cv2.threshold(..., THRESH_OTSU)`.
-- `trivial_baseline(image, foreground="bright")`: Fixed threshold `T = 127`.
-- `simple_baseline(image, foreground="bright")`: Otsu thresholding followed by a `3x3` morphological opening (`cv2.MORPH_OPEN`).
-- `iou(pred, truth)`: Computes Intersection over Union between two binary masks (returns `1.0` if both masks are empty).
-- `log_run(path, row)` & `measure_baselines(...)`: Evaluates both baselines on the **development** set and appends runs to a CSV file using `LOG_FIELDS`.
+| Metric | Pipeline A | Pipeline B | Pipeline C |
+|---|---:|---:|---:|
+| Global IoU | 0.092503 | 0.084345 | 0.093082 |
+| Global Dice | 0.169341 | 0.155569 | 0.170311 |
+| Precision | 0.095215 | 0.086984 | 0.093854 |
+| Recall | 0.764583 | 0.735461 | 0.918812 |
+| Mean Latency (ms/frame) | 3.145160 | 33.453276 | 51.584025 |
 
-### Self-Check & Usage
+Pipeline A was selected as the final configuration based on its validation trade-off between segmentation performance and computational efficiency. Pipeline C achieved slightly higher IoU and Dice, but required considerably more processing time.
 
-Run the built-in verification checks:
+### 4.2 Final Test Set Results
 
-bash
-python segmentation.py '''
+Pipeline A was evaluated on the held-out test set containing 36 images.
 
+| Metric | Pipeline A |
+|---|---:|
+| Test Images | 36 |
+| Global IoU | 0.104894 |
+| Global Dice | 0.189872 |
+| Precision | 0.107455 |
+| Recall | 0.814882 |
+| Mean Latency (ms/frame) | 2.695768 |
 
-## Image Enhancement Experiments & Results
+### 4.3 Class-wise Test Results
 
-Our standardized enhancement pipeline applies **Gamma Correction (`gamma = 0.7`)** followed by **CLAHE** on the **L channel** in `LAB` color space (`clipLimit = 2.0`, `tileGridSize = (8, 8)`) to lift shadow/illumination regions and improve local contrast while preserving leaf color fidelity.
+| Class | Mean IoU | Mean Dice | Precision | Recall | Latency (ms/frame) |
+|---|---:|---:|---:|---:|---:|
+| Cedar Apple Rust | 0.023513 | 0.044949 | 0.023541 | 0.907032 | 2.706894 |
+| Soybean Bacterial Blight | 0.252327 | 0.390307 | 0.278755 | 0.765140 | 2.742311 |
+| Wheat Stripe Rust | 0.075511 | 0.138546 | 0.075607 | 0.990694 | 2.638098 |
 
-### 1. Gamma (`0.7`) + CLAHE (`L`-channel, `clipLimit = 2.0`)+unsharpe
-![Gamma and CLAHE ana unsharpe  Comparison](results/Appleexp.png)
+**Note:** The test-set values above are the confirmed results for Pipeline A. Results for other configurations should be added after they are evaluated using the same final test protocol.
 
-### 2. Gamma (`0.7`) + CLAHE (`L`-channel, `clipLimit = 2.0`)+unsharpe
-![Gamma and CLAHE ana unsharpe  Comparison](results/wheatexp.png)
+## 5. Pipeline Components
 
-### 3. Filters Comparison vs. Original (`Laplacian`)
-![Filters Comparison](results/laplacian.png)
+The project explores different configurations of classical image processing techniques.
 
-### 4 . Filters Comparison vs. Original ( `High-pass`)
-![Filters Comparison](results/highpass.png)
+The pipeline experiments cover the following processing stages:
 
-### 5 . Synthetic Salt-and-Pepper Noise Experiment
-![Salt and Pepper Noise Removal](results/medianexp.png)
+1. Image enhancement.
+2. Noise reduction and restoration.
+3. Image segmentation.
+4. Morphological refinement.
+5. Lesion measurement and evaluation.
 
-## Setup and Run Instructions
+The configurations are implemented in the project pipeline modules. Their exact operations and parameters should be checked against the current source code before documenting each configuration individually.
 
-### 1. Clone the Repository
+## 6. Morphological Operations
+
+Morphological operations are used to refine binary segmentation masks.
+
+The implemented operations include:
+
+- **Erosion:** Removes pixels from object boundaries.
+- **Dilation:** Expands foreground regions.
+- **Opening:** Removes small foreground objects and noise.
+- **Closing:** Fills small gaps and connects nearby regions.
+- **Hole Filling:** Fills internal holes in foreground regions.
+- **Connected Components:** Identifies separate connected regions.
+
+Different structuring element sizes were investigated:
+
+- 3×3
+- 5×5
+- 7×7
+
+### Mask Preservation Experiments
+
+| Operation | Kernel Size | Mean IoU |
+|---|---|---:|
+| Closing | 3×3 | 0.986536 |
+| Hole Filling | — | 0.983655 |
+
+These values measure mask preservation in the morphology experiments. They are not end-to-end disease segmentation results.
+
+## 7. Degradation and Restoration
+
+The project includes experiments for image degradation and restoration.
+
+The degradation module generates controlled noise, while the restoration module implements a 3×3 NumPy median filter.
+
+Relevant modules:
+
+- `src/data.py`
+- `src/restoration.py`
+
+## 8. Frequency Domain Analysis
+
+Frequency domain experiments are implemented in:
+
+- `src/frequency.py`
+
+The module includes:
+
+- Centered Fourier log-magnitude spectrum.
+- Two-dimensional Gaussian low-pass filtering.
+
+These techniques are used to study image frequency characteristics and filtering behavior.
+
+## 9. Segmentation Baselines
+
+The project includes baseline segmentation experiments using thresholding techniques.
+
+The experiments cover:
+
+- Global thresholding.
+- Otsu thresholding.
+- Binary mask generation.
+- IoU evaluation.
+- CSV result logging.
+
+The segmentation output uses binary foreground and background values.
+
+## 10. Enhancement Experiments
+
+Image enhancement experiments include:
+
+### Gamma Correction
+
+Gamma correction is applied using a gamma value of 0.7 to adjust image intensity.
+
+### CLAHE
+
+Contrast Limited Adaptive Histogram Equalization is applied to the L channel in LAB color space.
+
+The experiment uses:
+
+- Clip Limit: 2.0
+- Tile Grid Size: 8×8
+
+## 11. Evaluation and Testing
+
+The evaluation module calculates segmentation metrics while excluding ignored ground-truth pixels.
+
+The evaluation includes:
+
+- Global IoU.
+- Dice Score.
+- Precision.
+- Recall.
+- Inference latency.
+- Class-wise performance analysis.
+
+Unit tests are available for the implemented morphology, metrics, and segmentation functions.
+
+The latest unit test run completed successfully with **19 passed tests**.
+
+## 12. Output Files
+
+The test evaluation generates CSV files containing per-image, class-wise, and global results.
+
+Important output files include:
+
+```text
+results/
+└── test/
+    ├── pipeline_a/
+    │   ├── test_per_image.csv
+    │   ├── test_class_summary.csv
+    │   └── test_global_summary.csv
+    ├── test_all_per_image.csv
+    └── test_final_comparison.csv
+```
+
+## 13. Installation and Execution
+
+### Clone the Repository
 
 ```bash
-
 git clone https://github.com/lorianca/image-project-.git
 cd image-project-
 ```
 
-### 2. Create a Virtual Environment
+### Create a Virtual Environment
 
 ```bash
 python -m venv venv
 ```
 
-### 3. Activate the Virtual Environment
-
-**Windows:**
+Activate it on Windows:
 
 ```bash
 venv\Scripts\activate
 ```
 
-**Linux / macOS:**
+Activate it on Linux or macOS:
 
 ```bash
 source venv/bin/activate
 ```
 
-### 4. Install Dependencies
+### Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 5. Run the Evaluation
+### Run Unit Tests
 
 ```bash
-python src/evaluate.py
+python -m pytest -v
 ```
 
-## Team Roles & Responsibilities
+### Dataset Location
 
-- **Tech Lead ():** Problem formulation, repository structure, integration, code review, final pipeline selection (`config` file, `pipeline.py`, merges), and running the final pipeline across 3 noise levels and 3 seeds with the final results table. 
-- **Data and Baseline Engineer ( Zina Ashraf Abdelfatah):** Image loading, dataset splitting, ground truth, controlled degradation, evaluation metrics, and baselines (`data.py`, `metrics.py`, baseline scripts), including resolution/gray-level studies and comparing Pipeline A with baselines.
-- **Enhancement Engineer ( Lorianca Makram ):** Histogram analysis, point transformations, histogram equalization, smoothing and sharpening filters (`enhancement.py`), enhancement comparisons, and kernel-size studies.
-- **Restoration and Frequency Engineer (Ahmed Mohamed Abd Al Halim):** Noise models, spatial restoration filters, DFT, and frequency-domain filters (`restoration.py`, `frequency.py`), including PSNR per noise type and spatial vs. frequency ablation.
-- **Segmentation Engineer (Ahmed Ossama Hassan):** Edge, point, and line detection, thresholding, and edge linking or Hough transform (`segmentation.py`), including detector and threshold-method studies.
-- **Morphology and Evaluation Engineer (Sara Mohamed Maher ):** Morphological refinement, lesion measurement, test-set evaluation, failure analysis, and demo (`morphology.py`, `evaluate.py`, `run_pipeline.py`, demo app), including structuring-element studies and failure-case analysis per pipeline.
- ده القديم 
+The dataset is expected at:
+
+```text
+/kaggle/input/testdataset/Dataset
+```
+
+The project runner uses the dataset and project configuration to execute the evaluation. Check the current runner configuration before running it outside the original environment.
+
+## 14. Team Contributions
+
+| Team Member | Role | Main Responsibilities |
+|---|---|---|
+| Tech Lead | Project Integration | Project coordination, integration, and final pipeline selection |
+| Zina Ashraf Abdelfatah | Data and Baseline Engineer | Dataset preparation and baseline experiments |
+| Lorianca Makram | Enhancement Engineer | Image enhancement experiments |
+| Ahmed Mohamed Abd Al Halim | Restoration and Frequency Engineer | Image restoration and frequency domain analysis |
+| Ahmed Ossama Hassan | Segmentation Engineer | Segmentation methods and experiments |
+| Sara Mohamed Maher | Morphology and Evaluation Engineer | Morphological operations, lesion measurement, evaluation, test-set analysis, and failure analysis |
+
+## 15. Limitations and Future Work
+
+### Limitations
+
+- Segmentation performance varies across disease classes.
+- The current classical image processing approach may produce false-positive regions.
+- Morphological operations can remove small lesion regions or change their boundaries.
+- The current dataset contains a limited number of images.
+
+### Future Work
+
+- Improve segmentation accuracy.
+- Investigate adaptive thresholding and parameter selection.
+- Evaluate additional datasets.
+- Improve false-positive reduction.
+- Explore hybrid approaches combining classical image processing and machine learning.
+
+## 16. References
+
+1. Gonzalez, R. C., and Woods, R. E. *Digital Image Processing*.
+2. Otsu, N. (1979). A Threshold Selection Method from Gray-Level Histograms.
+3. Canny, J. (1986). A Computational Approach to Edge Detection.
+4. Zuiderveld, K. (1994). Contrast Limited Adaptive Histogram Equalization.
+5. OpenCV Documentation: https://docs.opencv.org/
+6. NumPy Documentation: https://numpy.org/doc/
+7. SciPy Documentation: https://docs.scipy.org/
+8. Field-PDD Dataset: https://www.kaggle.com/datasets/alexzcheny/testdataset
