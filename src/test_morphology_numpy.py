@@ -123,10 +123,8 @@ def test_connected_components_8():
         )
     )
 
-    # Compare component count
     assert actual["num_components"] == count - 1
 
-    # Compare areas
     actual_areas = sorted(
         actual["stats"][:, 4].tolist()
     )
@@ -137,7 +135,6 @@ def test_connected_components_8():
 
     assert actual_areas == expected_areas
 
-    # Compare bounding boxes
     actual_boxes = sorted(
         map(tuple, actual["stats"][:, :4].tolist())
     )
@@ -148,7 +145,6 @@ def test_connected_components_8():
 
     assert actual_boxes == expected_boxes
 
-    # Compare centroids
     actual_centroids = sorted(
         map(tuple, actual["centroids"].tolist())
     )
@@ -249,22 +245,10 @@ def test_numpy_vs_opencv_morphology():
     mask[2:7, 2:7] = 255
 
     operations = [
-        (
-            morphology.erosion_numpy,
-            morphology.apply_erosion
-        ),
-        (
-            morphology.dilation_numpy,
-            morphology.apply_dilation
-        ),
-        (
-            morphology.opening_numpy,
-            morphology.apply_opening
-        ),
-        (
-            morphology.closing_numpy,
-            morphology.apply_closing
-        )
+        (morphology.erosion_numpy, morphology.apply_erosion),
+        (morphology.dilation_numpy, morphology.apply_dilation),
+        (morphology.opening_numpy, morphology.apply_opening),
+        (morphology.closing_numpy, morphology.apply_closing)
     ]
 
     for numpy_function, opencv_function in operations:
@@ -323,3 +307,105 @@ def test_invalid_kernel_size():
             raise AssertionError(
                 f"Invalid kernel size accepted: {size}"
             )
+
+
+# =========================================================
+# 14. Calculate IoU Test
+# =========================================================
+
+def test_calculate_iou():
+
+    gt = np.array([
+        [255, 255, 0],
+        [255, 0, 0],
+        [0, 0, 0]
+    ], dtype=np.uint8)
+
+    pred = np.array([
+        [255, 255, 0],
+        [0, 255, 0],
+        [0, 0, 0]
+    ], dtype=np.uint8)
+
+    result = morphology.calculate_iou(gt, pred)
+
+    assert result == 0.5
+
+
+# =========================================================
+# 15. Calculate IoU - Ignore Pixels
+# =========================================================
+
+def test_calculate_iou_ignore():
+
+    gt = np.array([
+        [255, 127],
+        [0, 0]
+    ], dtype=np.uint8)
+
+    pred = np.array([
+        [255, 0],
+        [255, 0]
+    ], dtype=np.uint8)
+
+    result = morphology.calculate_iou(gt, pred)
+
+    assert result == 0.5
+
+
+# =========================================================
+# 16. Calculate IoU - Empty Masks
+# =========================================================
+
+def test_calculate_iou_empty():
+
+    gt = np.zeros((3, 3), dtype=np.uint8)
+    pred = np.zeros((3, 3), dtype=np.uint8)
+
+    result = morphology.calculate_iou(gt, pred)
+
+    assert result == 1.0
+
+
+# =========================================================
+# 17. Calculate IoU - Invalid Shape
+# =========================================================
+
+def test_calculate_iou_invalid_shape():
+
+    gt = np.zeros((3, 3), dtype=np.uint8)
+    pred = np.zeros((4, 4), dtype=np.uint8)
+
+    try:
+        morphology.calculate_iou(gt, pred)
+
+    except ValueError:
+        pass
+
+    else:
+        raise AssertionError(
+            "Different shapes should raise ValueError"
+        )
+
+
+# =========================================================
+# 18. Invalid Mask Values
+# =========================================================
+
+def test_invalid_mask_values():
+
+    mask = np.array([
+        [0, 255],
+        [127, 100]
+    ], dtype=np.uint8)
+
+    try:
+        morphology.to_binary_mask(mask)
+
+    except ValueError:
+        pass
+
+    else:
+        raise AssertionError(
+            "Invalid mask values should raise ValueError"
+        )
