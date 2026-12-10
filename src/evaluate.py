@@ -20,12 +20,17 @@ import pandas as pd
 from src.morphology import calculate_iou
 
 
+# ============================================================
+# 1. LOAD MASK
+# ============================================================
+
 def load_mask(mask):
     """
     Load a grayscale mask from a file path or NumPy array.
     """
 
     if isinstance(mask, (str, Path)):
+
         mask_path = str(mask)
 
         mask = cv2.imread(
@@ -47,6 +52,10 @@ def load_mask(mask):
 
     return mask
 
+
+# ============================================================
+# 2. EVALUATE SINGLE IMAGE
+# ============================================================
 
 def evaluate_single_image(prediction, ground_truth):
     """
@@ -71,79 +80,59 @@ def evaluate_single_image(prediction, ground_truth):
         )
 
     # Validate prediction values
-    valid_prediction_values = [0, 1, 255]
-
     if not np.isin(
-        np.unique(prediction),
-        valid_prediction_values
+        np.unique(prediction), [0, 1, 255]
     ).all():
         raise ValueError(
             "Prediction must contain only 0, 1, or 255."
         )
 
     # Validate ground-truth values
-    valid_ground_truth_values = [0, 127, 255]
-
     if not np.isin(
-        np.unique(ground_truth),
-        valid_ground_truth_values
+        np.unique(ground_truth), [0, 127, 255]
     ).all():
         raise ValueError(
             "Ground truth must contain only 0, 127, or 255."
         )
 
-    # Exclude ignore pixels
-    valid_pixels = ground_truth != 127
-
-    # Lesion pixels only
-    gt_lesion = ground_truth == 255
-
-    # Convert prediction to binary lesion mask
-    predicted_lesion = prediction > 0
-
-    # Calculate intersection and union on valid pixels only
-    intersection = (
-        predicted_lesion & gt_lesion
-    ) & valid_pixels
-
-    union = (
-        predicted_lesion | gt_lesion
-    ) & valid_pixels
-
-    # Calculate IoU
-    iou = calculate_iou(
+    # Calculate metrics using the shared IoU function
+    metrics = calculate_iou(
         ground_truth,
         prediction
     )
 
     return {
-        "iou": float(iou),
+        "iou": metrics["iou"],
 
-        "gt_lesion_pixels": int(
-            np.sum(gt_lesion & valid_pixels)
-        ),
+        "gt_lesion_pixels": metrics[
+            "ground_truth_lesion_pixels"
+        ],
 
-        "predicted_lesion_pixels": int(
-            np.sum(predicted_lesion & valid_pixels)
-        ),
+        "predicted_lesion_pixels": metrics[
+            "predicted_lesion_pixels"
+        ],
 
-        "intersection_pixels": int(
-            intersection.sum()
-        ),
+        "intersection_pixels": metrics[
+            "intersection_pixels"
+        ],
 
-        "union_pixels": int(
-            union.sum()
-        ),
+        "union_pixels": metrics[
+            "union_pixels"
+        ],
 
-        "valid_pixels": int(
-            valid_pixels.sum()
-        ),
+        "valid_pixels": metrics[
+            "valid_pixels"
+        ],
 
-        "ignored_pixels": int(
-            (ground_truth == 127).sum()
-        )
+        "ignored_pixels": metrics[
+            "ignored_pixels"
+        ]
     }
 
+
+# ============================================================
+# 3. EVALUATE MULTIPLE RECORDS
+# ============================================================
 
 def evaluate_records(records, output_dir):
     """
@@ -156,7 +145,7 @@ def evaluate_records(records, output_dir):
         prediction
         ground_truth
 
-    prediction and ground_truth can be:
+    Prediction and ground_truth can be:
         - NumPy arrays
         - Image file paths
 
@@ -167,6 +156,7 @@ def evaluate_records(records, output_dir):
     """
 
     output_dir = Path(output_dir)
+
     output_dir.mkdir(
         parents=True,
         exist_ok=True
@@ -201,12 +191,12 @@ def evaluate_records(records, output_dir):
         index=False
     )
 
-    # Mean IoU per class and split
+    # Class-wise summary
     class_summary = (
         results_df
         .groupby(["split", "class"])["iou"]
-        .mean()
-        .reset_index(name="mean_iou")
+        .agg(["count", "mean", "median", "std"])
+        .reset_index()
     )
 
     class_summary.to_csv(
@@ -214,12 +204,12 @@ def evaluate_records(records, output_dir):
         index=False
     )
 
-    # Overall mean IoU per split
+    # Split-wise summary
     split_summary = (
         results_df
         .groupby("split")["iou"]
-        .mean()
-        .reset_index(name="mean_iou")
+        .agg(["count", "mean", "median", "std"])
+        .reset_index()
     )
 
     split_summary.to_csv(
