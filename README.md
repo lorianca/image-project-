@@ -54,77 +54,15 @@ Results will be updated after completing the implementation and running the eval
 
 The following table summarizes the main components of the baselines and proposed pipelines. The final methods should match the actual implementation.
 
-ethod
+## Pipeline Components
 
-Enhancement
-
-Restoration
-
-Segmentation
-
-Morphology
-
-Measurement
-
-Trivial Baseline
-
-None
-
-None
-
-Global Threshold (127)
-
-None
-
-Pixel Count
-
-Simple Baseline
-
-None
-
-None
-
-Otsu Thresholding
-
-3×3 Opening
-
-Pixel Count
-
-Pipeline A
-
-Gamma Correction (γ = 0.7)
-
-None
-
-Global / Otsu Thresholding
-
-None
-
-Pixel Count
-
-Pipeline B
-
-Gamma Correction / CLAHE
-
-Median / Gaussian Filtering
-
-Adaptive Thresholding / Edge Detection
-
-None
-
-Pixel Count
-
-Pipeline C
-
-Enhancement from Pipeline B
-
-Noise Removal
-
-Adaptive / Edge-based Segmentation
-
-Opening, Closing, Hole Filling
-
-Connected Components / Area Filtering
+| Method | Enhancement | Restoration | Segmentation | Morphology | Measurement |
+|---|---|---|---|---|---|
+| Trivial Baseline | None | None | Global Threshold (127) | None | Pixel Count |
+| Simple Baseline | None | None | Otsu Thresholding | 3×3 Opening | Pixel Count |
+| Pipeline A | Gamma Correction (γ = 0.7) | None | Global / Otsu Thresholding | None | Pixel Count |
+| Pipeline B | Gamma Correction / CLAHE | Median / Gaussian Filtering | Adaptive Thresholding / Edge Detection | None | Pixel Count |
+| Pipeline C | Enhancement from Pipeline B | Noise Removal | Adaptive / Edge-based Segmentation | Opening, Closing, Hole Filling | Connected Components / Area Filtering |
 
 - **Degradation & Restoration (`src/data.py`, `src/restoration.py`):** Controlled noise generation (`degrade_image`) and 3x3 median filtering in NumPy (`median_numpy_3x3`).
 - **Frequency Analysis (`src/frequency.py`):** Centred Fourier log-magnitude spectrum (`centred_spectrum`) and 2D Gaussian low-pass filter (`gaussian_lpf`).
