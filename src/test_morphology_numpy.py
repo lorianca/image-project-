@@ -409,3 +409,82 @@ def test_invalid_mask_values():
         raise AssertionError(
             "Invalid mask values should raise ValueError"
         )
+        
+# =========================================================
+# 14. IoU Test
+# =========================================================
+
+def test_calculate_iou():
+
+    gt = np.array([
+        [255, 255, 0],
+        [255, 0, 0],
+        [0, 0, 0]
+    ], dtype=np.uint8)
+
+    pred = np.array([
+        [255, 255, 0],
+        [0, 255, 0],
+        [0, 0, 0]
+    ], dtype=np.uint8)
+
+    result = morphology.calculate_iou(gt, pred)
+
+    assert result == 0.5
+
+
+# =========================================================
+# 15. IoU with Ignore Pixels
+# =========================================================
+
+def test_calculate_iou_ignore():
+
+    gt = np.array([
+        [255, 127],
+        [0, 0]
+    ], dtype=np.uint8)
+
+    pred = np.array([
+        [255, 0],
+        [255, 0]
+    ], dtype=np.uint8)
+
+    result = morphology.calculate_iou(gt, pred)
+
+    assert result == 0.5
+
+
+# =========================================================
+# 16. IoU Empty Masks
+# =========================================================
+
+def test_calculate_iou_empty():
+
+    gt = np.zeros((3, 3), dtype=np.uint8)
+    pred = np.zeros((3, 3), dtype=np.uint8)
+
+    result = morphology.calculate_iou(gt, pred)
+
+    assert result == 1.0
+
+
+# =========================================================
+# 17. IoU Invalid Shape
+# =========================================================
+
+def test_calculate_iou_invalid_shape():
+
+    gt = np.zeros((3, 3), dtype=np.uint8)
+    pred = np.zeros((4, 4), dtype=np.uint8)
+
+    try:
+        morphology.calculate_iou(gt, pred)
+
+    except ValueError:
+        pass
+
+    else:
+        raise AssertionError(
+            "Different shapes should raise ValueError"
+        )
+
