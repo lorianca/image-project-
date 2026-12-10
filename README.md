@@ -41,11 +41,11 @@ Results will be updated after completing the implementation and running the eval
 | Trivial Baseline | Test | TBD | N/A | N/A | TBD |
 | Simple Baseline | Dev | TBD | N/A | N/A | TBD |
 | Simple Baseline | Test | TBD | N/A | N/A | TBD |
-| Pipeline A | Dev | TBD | TBD | TBD | TBD |
-| Pipeline A | Test | TBD | TBD | TBD | TBD |
-| Pipeline B | Dev | TBD | TBD | TBD | TBD |
-| Pipeline B | Test | TBD | TBD | TBD | TBD |
-| Pipeline C | Dev | TBD | TBD | TBD | TBD |
+| Pipeline A | Dev | 0.092503 | TBD | TBD | TBD |
+| Pipeline A | Test | 0.104894 | TBD | TBD | TBD |
+| Pipeline B | Dev |  0.084345 | TBD | TBD | TBD |
+| Pipeline B | Test |Not verified | TBD | TBD | TBD |
+| Pipeline C | Dev | 0.093082 | TBD | TBD | TBD |
 | Pipeline C | Test | TBD | TBD | TBD | TBD |
 
 *Note: PSNR and MSE are applicable only when image restoration quality is evaluated against a suitable reference image.*
@@ -54,14 +54,77 @@ Results will be updated after completing the implementation and running the eval
 
 The following table summarizes the main components of the baselines and proposed pipelines. The final methods should match the actual implementation.
 
-| Method | Enhancement | Restoration | Segmentation | Morphology | Measurement |
-|---|---|---|---|---|---|
-| Trivial Baseline | None | None | Global Threshold (127) | None | Pixel Count |
-| Simple Baseline | None | None | Otsu Thresholding | 3×3 Opening | Pixel Count |
-| Pipeline A | Gamma Correction / Histogram Equalization | None | Global / Otsu Thresholding | None | Pixel Count |
-| Pipeline B | Gamma Correction / Histogram Equalization | Median / Gaussian Filtering | Adaptive Thresholding / Edge Detection | None | Pixel Count |
-| Pipeline C | Enhancement from Pipeline B | Noise Removal | Adaptive / Edge-based Segmentation | Opening, Closing, Hole Filling | Connected Components / Area Filtering |
+ethod
 
+Enhancement
+
+Restoration
+
+Segmentation
+
+Morphology
+
+Measurement
+
+Trivial Baseline
+
+None
+
+None
+
+Global Threshold (127)
+
+None
+
+Pixel Count
+
+Simple Baseline
+
+None
+
+None
+
+Otsu Thresholding
+
+3×3 Opening
+
+Pixel Count
+
+Pipeline A
+
+Gamma Correction (γ = 0.7)
+
+None
+
+Global / Otsu Thresholding
+
+None
+
+Pixel Count
+
+Pipeline B
+
+Gamma Correction / CLAHE
+
+Median / Gaussian Filtering
+
+Adaptive Thresholding / Edge Detection
+
+None
+
+Pixel Count
+
+Pipeline C
+
+Enhancement from Pipeline B
+
+Noise Removal
+
+Adaptive / Edge-based Segmentation
+
+Opening, Closing, Hole Filling
+
+Connected Components / Area Filtering
 
 - **Degradation & Restoration (`src/data.py`, `src/restoration.py`):** Controlled noise generation (`degrade_image`) and 3x3 median filtering in NumPy (`median_numpy_3x3`).
 - **Frequency Analysis (`src/frequency.py`):** Centred Fourier log-magnitude spectrum (`centred_spectrum`) and 2D Gaussian low-pass filter (`gaussian_lpf`).
