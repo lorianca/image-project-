@@ -1,13 +1,6 @@
 
 """
-Run Pipeline A, B, and C on a selected Field-PDD dataset split.
-
-Ground truth:
-- 255: Lesion
-- 127: Ignore
-- 0: Background
-
-Saves predictions and evaluation CSV files.
+Run Pipeline A, B, and C on the Validation set.
 """
 
 from pathlib import Path
@@ -20,21 +13,13 @@ from src.pipelines import pipeline_a, pipeline_b, pipeline_c
 from src.morphology import calculate_iou
 
 
-# ============================================================
-# 1. PATHS AND CONFIGURATION
-# ============================================================
-
+# Configuration
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-
 DATASET_DIR = Path("/kaggle/input/testdataset/Dataset")
-
 SPLIT_CSV = PROJECT_DIR / "split.csv"
 
-RESULTS_DIR = PROJECT_DIR / "results"
-
-# Use validation during parameter selection.
-# Change to "test" ONLY after freezing all parameters.
 SPLIT_TO_RUN = "val"
+RESULTS_DIR = PROJECT_DIR / "results" / SPLIT_TO_RUN
 
 PIPELINES = {
     "pipeline_a": pipeline_a,
@@ -42,154 +27,83 @@ PIPELINES = {
     "pipeline_c": pipeline_c,
 }
 
-IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
-
-
-# ============================================================
-# 2. LOAD AND VALIDATE DATASET
-# ============================================================
 
 def load_manifest():
 
     if not SPLIT_CSV.exists():
-        raise FileNotFoundError(
-            f"split.csv not found: {SPLIT_CSV}"
-        )
+        raise FileNotFoundError(f"Missing: {SPLIT_CSV}")
 
     if not DATASET_DIR.exists():
-        raise FileNotFoundError(
-            f"Dataset directory not found: {DATASET_DIR}"
-        )
+        raise FileNotFoundError(f"Missing: {DATASET_DIR}")
 
     df = pd.read_csv(SPLIT_CSV)
 
-    required_columns = [
-        "class",
-        "name",
-        "image",
-        "label",
-        "split",
-    ]
+    required = ["class", "name", "image", "label", "split"]
 
-    missing_columns = [
-        column for column in required_columns
-        if column not in df.columns
-    ]
-
-    if missing_columns:
-        raise ValueError(
-            f"Missing columns: {missing_columns}"
-        )
+    for column in required:
+        if column not in df.columns:
+            raise ValueError(f"Missing column: {column}")
 
     return df
 
 
-# ============================================================
-# 3. LOAD IMAGE AND GROUND TRUTH
-# ============================================================
-
 def load_sample(row):
 
-    image_path = DATASET_DIR / row["image"]
-    mask_path = DATASET_DIR / row["label"]
+    image_path = DATASET_DIR / str(row["image"])
+    mask_path = DATASET_DIR / str(row["label"])
 
-    image = cv2.imread(
-        str(image_path),
-        cv2.IMREAD_COLOR
-    )
-
+    image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
     ground_truth = cv2.imread(
-        str(mask_path),
-        cv2.IMREAD_GRAYSCALE
+        str(mask_path), cv2.IMREAD_GRAYSCALE
     )
 
     if image is None:
-        raise FileNotFoundError(
-            f"Could not read image: {image_path}"
-        )
+        raise FileNotFoundError(image_path)
 
     if ground_truth is None:
-        raise FileNotFoundError(
-            f"Could not read label mask: {mask_path}"
-        )
+        raise FileNotFoundError(mask_path)
 
     if image.shape[:2] != ground_truth.shape:
-        raise ValueError(
-            f"Dimension mismatch: {row['name']}"
-        )
+        raise ValueError(f"Dimension mismatch: {row['name']}")
 
     return image, ground_truth
 
 
-# ============================================================
-# 4. RUN ONE PIPELINE
-# ============================================================
-
 def run_pipeline(df, pipeline_name, pipeline_function):
 
-    print("\n" + "=" * 65)
-    print(f"RUNNING {pipeline_name.upper()}")
-    print("=" * 65)
+    print(f"\nRunning {pipeline_name}")
 
     output_dir = RESULTS_DIR / pipeline_name
     predictions_dir = output_dir / "predictions"
-
-    predictions_dir.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    predictions_dir.mkdir(parents=True, exist_ok=True)
 
     records = []
-    failed_samples = []
+    errors = []
 
     for _, row in df.iterrows():
 
         try:
             image, ground_truth = load_sample(row)
 
-            # Generate prediction
             prediction = pipeline_function(image)
 
-            if prediction is None:
-                raise ValueError(
-                    "Pipeline returned None."
-                )
-
-            if prediction.ndim != 2:
-                raise ValueError(
-                    "Prediction must be a 2D mask."
-                )
+            if prediction is None or prediction.ndim != 2:
+                raise ValueError("Invalid prediction.")
 
             if prediction.shape != ground_truth.shape:
-                raise ValueError(
-                    f"Prediction size mismatch: {row['name']}"
-                )
+                raise ValueError("Prediction size mismatch.")
 
-            # Normalize prediction to 0 and 255
-            prediction = (
-                (prediction > 0).astype(np.uint8) * 255
-            )
+            prediction = (prediction > 0).astype(np.uint8) * 255
 
-            # Calculate IoU using the shared function
-            metrics = calculate_iou(
-                ground_truth,
-                prediction
-            )
+            metrics = calculate_iou(ground_truth, prediction)
 
             prediction_path = (
                 predictions_dir /
-                f"{Path(row['name']).stem}_prediction.png"
+                f"{Path(str(row['name'])).stem}_prediction.png"
             )
 
-            saved = cv2.imwrite(
-                str(prediction_path),
-                prediction
-            )
-
-            if not saved:
-                raise IOError(
-                    f"Could not save prediction: {prediction_path}"
-                )
+            if not cv2.imwrite(str(prediction_path), prediction):
+                raise IOError(f"Could not save {prediction_path}")
 
             records.append({
                 "name": row["name"],
@@ -198,115 +112,68 @@ def run_pipeline(df, pipeline_name, pipeline_function):
                 **metrics,
             })
 
-            if len(records) % 20 == 0:
-                print(
-                    f"Processed {len(records)} samples..."
-                )
-
         except Exception as error:
-
-            print(
-                f"ERROR in {row['name']}: {error}"
-            )
-
-            failed_samples.append({
+            errors.append({
                 "name": row["name"],
-                "error": str(error)
+                "error": str(error),
             })
-
-    # Save failed samples
-    if failed_samples:
-
-        pd.DataFrame(failed_samples).to_csv(
-            output_dir / f"{pipeline_name}_failed_samples.csv",
-            index=False
-        )
-
-        raise RuntimeError(
-            f"{pipeline_name} has {len(failed_samples)} "
-            "failed samples. Check the failed samples CSV."
-        )
 
     results_df = pd.DataFrame(records)
 
-    if results_df.empty:
-        raise RuntimeError(
-            f"No samples were processed for {pipeline_name}."
-        )
-
-    # Save per-image results
     results_df.to_csv(
         output_dir / f"{pipeline_name}_per_image.csv",
         index=False
     )
 
-    # Class-wise summary
-    class_summary = (
-        results_df
-        .groupby(["split", "class"])["iou"]
-        .agg(["count", "mean", "median", "std"])
-        .reset_index()
-    )
+    if not results_df.empty:
 
-    class_summary.to_csv(
-        output_dir / f"{pipeline_name}_class_summary.csv",
-        index=False
-    )
+        class_summary = (
+            results_df.groupby(["split", "class"])["iou"]
+            .agg(["count", "mean", "median", "std"])
+            .reset_index()
+        )
 
-    # Split summary
-    split_summary = (
-        results_df
-        .groupby("split")["iou"]
-        .agg(["count", "mean", "median", "std"])
-        .reset_index()
-    )
+        class_summary.to_csv(
+            output_dir / f"{pipeline_name}_class_summary.csv",
+            index=False
+        )
 
-    split_summary.to_csv(
-        output_dir / f"{pipeline_name}_split_summary.csv",
-        index=False
-    )
+    if errors:
+        pd.DataFrame(errors).to_csv(
+            output_dir / f"{pipeline_name}_failed_samples.csv",
+            index=False
+        )
 
-    print(f"\n{pipeline_name} completed.")
-    print("Processed samples:", len(results_df))
-    print("\nResults by split:")
-    print(split_summary.to_string(index=False))
+        raise RuntimeError(
+            f"{pipeline_name}: {len(errors)} samples failed. "
+            "Check the failed_samples.csv file."
+        )
+
+    if len(results_df) != len(df):
+        raise RuntimeError(
+            f"{pipeline_name}: processed sample count is incorrect."
+        )
+
+    print(f"{pipeline_name} completed: {len(results_df)} samples")
 
     return results_df
 
-
-# ============================================================
-# 5. RUN ALL PIPELINES
-# ============================================================
 
 def main():
 
     df = load_manifest()
 
-    print("Dataset loaded successfully.")
-    print("Total samples:", len(df))
-
-    print("\nAvailable splits:")
-    print(df["split"].value_counts())
-
-    # Select only the required split
-    df = df[
-        df["split"].astype(str).str.strip().str.lower()
-        == SPLIT_TO_RUN.lower()
-    ].copy()
+    df["split"] = df["split"].astype(str).str.lower()
+    df = df[df["split"] == SPLIT_TO_RUN].copy()
 
     if df.empty:
-        raise ValueError(
-            f"No samples found for split: {SPLIT_TO_RUN}"
-        )
+        raise RuntimeError(f"No samples found for {SPLIT_TO_RUN}")
 
-    print(
-        f"\nRunning on {SPLIT_TO_RUN}: {len(df)} samples"
-    )
+    print("Selected split:", SPLIT_TO_RUN)
+    print("Samples:", len(df))
+    print(df["class"].value_counts())
 
-    RESULTS_DIR.mkdir(
-        parents=True,
-        exist_ok=True
-    )
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
     all_results = []
 
@@ -319,24 +186,17 @@ def main():
         )
 
         results_df["pipeline"] = pipeline_name
-
         all_results.append(results_df)
 
-    # Combine all pipeline results
-    combined_results = pd.concat(
-        all_results,
-        ignore_index=True
-    )
+    combined = pd.concat(all_results, ignore_index=True)
 
-    combined_results.to_csv(
+    combined.to_csv(
         RESULTS_DIR / "all_pipelines_per_image.csv",
         index=False
     )
 
-    # Compare pipelines
     comparison = (
-        combined_results
-        .groupby(["pipeline", "split"])["iou"]
+        combined.groupby("pipeline")["iou"]
         .agg(["count", "mean", "median", "std"])
         .reset_index()
     )
@@ -346,13 +206,9 @@ def main():
         index=False
     )
 
-    print("\n" + "=" * 65)
-    print("FINAL PIPELINE COMPARISON")
-    print("=" * 65)
-
+    print("\nFINAL VALIDATION COMPARISON")
     print(comparison.to_string(index=False))
-
-    print("\nAll pipelines finished successfully.")
+    print("\nValidation completed successfully.")
 
 
 if __name__ == "__main__":
