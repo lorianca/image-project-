@@ -1,11 +1,11 @@
 
 """
-Run Pipeline A, B, and C on the Field-PDD dataset.
+Run Pipeline A, B, and C on a selected Field-PDD dataset split.
 
-Evaluates all 240 samples using:
-- Ground truth lesion pixels: value 255
-- Ignore pixels: value 127
-- Background pixels: value 0
+Ground truth:
+- 255: Lesion
+- 127: Ignore
+- 0: Background
 
 Saves predictions and evaluation CSV files.
 """
@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from src.pipelines import pipeline_a, pipeline_b, pipeline_c
+from src.morphology import calculate_iou
 
 
 # ============================================================
@@ -30,6 +31,10 @@ DATASET_DIR = Path("/kaggle/input/testdataset/Dataset")
 SPLIT_CSV = PROJECT_DIR / "split.csv"
 
 RESULTS_DIR = PROJECT_DIR / "results"
+
+# Use validation during parameter selection.
+# Change to "test" ONLY after freezing all parameters.
+SPLIT_TO_RUN = "val"
 
 PIPELINES = {
     "pipeline_a": pipeline_a,
@@ -45,6 +50,7 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 # ============================================================
 
 def load_manifest():
+
     if not SPLIT_CSV.exists():
         raise FileNotFoundError(
             f"split.csv not found: {SPLIT_CSV}"
@@ -87,7 +93,10 @@ def load_sample(row):
     image_path = DATASET_DIR / row["image"]
     mask_path = DATASET_DIR / row["label"]
 
-    image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
+    image = cv2.imread(
+        str(image_path),
+        cv2.IMREAD_COLOR
+    )
 
     ground_truth = cv2.imread(
         str(mask_path),
@@ -113,58 +122,7 @@ def load_sample(row):
 
 
 # ============================================================
-# 4. CALCULATE CORRECT IoU
-# ============================================================
-
-def calculate_iou(ground_truth, prediction):
-
-    if ground_truth.shape != prediction.shape:
-        raise ValueError("Ground truth and prediction sizes differ.")
-
-    # Ignore uncertain pixels (127)
-    valid_pixels = ground_truth != 127
-
-    # Only value 255 represents the actual lesion
-    true_lesion = ground_truth == 255
-
-    # Pipeline output is treated as binary foreground/background
-    predicted_lesion = prediction > 0
-
-    intersection = np.logical_and(
-        true_lesion,
-        predicted_lesion
-    ) & valid_pixels
-
-    union = np.logical_or(
-        true_lesion,
-        predicted_lesion
-    ) & valid_pixels
-
-    intersection_count = int(intersection.sum())
-    union_count = int(union.sum())
-
-    if union_count == 0:
-        iou = 1.0
-    else:
-        iou = intersection_count / union_count
-
-    return {
-        "iou": float(iou),
-        "intersection_pixels": intersection_count,
-        "union_pixels": union_count,
-        "valid_pixels": int(valid_pixels.sum()),
-        "ignored_pixels": int((~valid_pixels).sum()),
-        "ground_truth_lesion_pixels": int(
-            (true_lesion & valid_pixels).sum()
-        ),
-        "predicted_lesion_pixels": int(
-            (predicted_lesion & valid_pixels).sum()
-        ),
-    }
-
-
-# ============================================================
-# 5. RUN ONE PIPELINE
+# 4. RUN ONE PIPELINE
 # ============================================================
 
 def run_pipeline(df, pipeline_name, pipeline_function):
@@ -182,21 +140,24 @@ def run_pipeline(df, pipeline_name, pipeline_function):
     )
 
     records = []
+    failed_samples = []
 
-    for index, row in df.iterrows():
+    for _, row in df.iterrows():
 
         try:
             image, ground_truth = load_sample(row)
 
-            # Generate segmentation prediction
+            # Generate prediction
             prediction = pipeline_function(image)
 
             if prediction is None:
-                raise ValueError("Pipeline returned None.")
+                raise ValueError(
+                    "Pipeline returned None."
+                )
 
             if prediction.ndim != 2:
                 raise ValueError(
-                    "Prediction must be a 2D binary mask."
+                    "Prediction must be a 2D mask."
                 )
 
             if prediction.shape != ground_truth.shape:
@@ -209,6 +170,7 @@ def run_pipeline(df, pipeline_name, pipeline_function):
                 (prediction > 0).astype(np.uint8) * 255
             )
 
+            # Calculate IoU using the shared function
             metrics = calculate_iou(
                 ground_truth,
                 prediction
@@ -236,15 +198,34 @@ def run_pipeline(df, pipeline_name, pipeline_function):
                 **metrics,
             })
 
-            if (len(records) % 20) == 0:
+            if len(records) % 20 == 0:
                 print(
                     f"Processed {len(records)} samples..."
                 )
 
         except Exception as error:
+
             print(
                 f"ERROR in {row['name']}: {error}"
             )
+
+            failed_samples.append({
+                "name": row["name"],
+                "error": str(error)
+            })
+
+    # Save failed samples
+    if failed_samples:
+
+        pd.DataFrame(failed_samples).to_csv(
+            output_dir / f"{pipeline_name}_failed_samples.csv",
+            index=False
+        )
+
+        raise RuntimeError(
+            f"{pipeline_name} has {len(failed_samples)} "
+            "failed samples. Check the failed samples CSV."
+        )
 
     results_df = pd.DataFrame(records)
 
@@ -259,7 +240,7 @@ def run_pipeline(df, pipeline_name, pipeline_function):
         index=False
     )
 
-    # Class-wise and split-wise summary
+    # Class-wise summary
     class_summary = (
         results_df
         .groupby(["split", "class"])["iou"]
@@ -272,6 +253,7 @@ def run_pipeline(df, pipeline_name, pipeline_function):
         index=False
     )
 
+    # Split summary
     split_summary = (
         results_df
         .groupby("split")["iou"]
@@ -293,7 +275,7 @@ def run_pipeline(df, pipeline_name, pipeline_function):
 
 
 # ============================================================
-# 6. RUN ALL PIPELINES
+# 5. RUN ALL PIPELINES
 # ============================================================
 
 def main():
@@ -302,8 +284,24 @@ def main():
 
     print("Dataset loaded successfully.")
     print("Total samples:", len(df))
-    print("\nSplit distribution:")
+
+    print("\nAvailable splits:")
     print(df["split"].value_counts())
+
+    # Select only the required split
+    df = df[
+        df["split"].astype(str).str.strip().str.lower()
+        == SPLIT_TO_RUN.lower()
+    ].copy()
+
+    if df.empty:
+        raise ValueError(
+            f"No samples found for split: {SPLIT_TO_RUN}"
+        )
+
+    print(
+        f"\nRunning on {SPLIT_TO_RUN}: {len(df)} samples"
+    )
 
     RESULTS_DIR.mkdir(
         parents=True,
@@ -321,6 +319,7 @@ def main():
         )
 
         results_df["pipeline"] = pipeline_name
+
         all_results.append(results_df)
 
     # Combine all pipeline results
@@ -334,6 +333,7 @@ def main():
         index=False
     )
 
+    # Compare pipelines
     comparison = (
         combined_results
         .groupby(["pipeline", "split"])["iou"]
