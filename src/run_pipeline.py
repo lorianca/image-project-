@@ -1,16 +1,19 @@
 
 """
 Run Pipeline A, B, and C on the Validation set.
+
+Evaluation excludes Ignore pixels (127).
 """
 
 from pathlib import Path
+import time
 
 import cv2
 import numpy as np
 import pandas as pd
 
 from src.pipelines import pipeline_a, pipeline_b, pipeline_c
-from src.morphology import calculate_iou
+from src.evaluate import evaluate_single_image
 
 
 # ============================================================
@@ -24,6 +27,8 @@ DATASET_DIR = Path("/kaggle/input/testdataset/Dataset")
 SPLIT_CSV = PROJECT_DIR / "split.csv"
 
 SPLIT_TO_RUN = "val"
+
+EXPECTED_SAMPLES = 36
 
 RESULTS_DIR = PROJECT_DIR / "results" / SPLIT_TO_RUN
 
@@ -41,10 +46,14 @@ PIPELINES = {
 def load_manifest():
 
     if not SPLIT_CSV.exists():
-        raise FileNotFoundError(f"split.csv not found: {SPLIT_CSV}")
+        raise FileNotFoundError(
+            f"split.csv not found: {SPLIT_CSV}"
+        )
 
     if not DATASET_DIR.exists():
-        raise FileNotFoundError(f"Dataset not found: {DATASET_DIR}")
+        raise FileNotFoundError(
+            f"Dataset not found: {DATASET_DIR}"
+        )
 
     df = pd.read_csv(SPLIT_CSV)
 
@@ -57,8 +66,11 @@ def load_manifest():
     ]
 
     for column in required_columns:
+
         if column not in df.columns:
-            raise ValueError(f"Missing column: {column}")
+            raise ValueError(
+                f"Missing column: {column}"
+            )
 
     return df
 
@@ -83,19 +95,75 @@ def load_sample(row):
     )
 
     if image is None:
-        raise FileNotFoundError(f"Cannot read image: {image_path}")
+        raise FileNotFoundError(
+            f"Cannot read image: {image_path}"
+        )
 
     if ground_truth is None:
-        raise FileNotFoundError(f"Cannot read mask: {mask_path}")
+        raise FileNotFoundError(
+            f"Cannot read mask: {mask_path}"
+        )
 
     if image.shape[:2] != ground_truth.shape:
-        raise ValueError(f"Dimension mismatch: {row['name']}")
+        raise ValueError(
+            f"Dimension mismatch: {row['name']}"
+        )
 
     return image, ground_truth
 
 
 # ============================================================
-# 4. RUN ONE PIPELINE
+# 4. GLOBAL METRICS
+# ============================================================
+
+def calculate_global_metrics(results_df):
+
+    intersection = int(
+        results_df["intersection_pixels"].sum()
+    )
+
+    union = int(
+        results_df["union_pixels"].sum()
+    )
+
+    gt_pixels = int(
+        results_df["gt_lesion_pixels"].sum()
+    )
+
+    pred_pixels = int(
+        results_df["predicted_lesion_pixels"].sum()
+    )
+
+    global_iou = (
+        intersection / union
+        if union > 0 else 1.0
+    )
+
+    global_dice = (
+        2 * intersection / (gt_pixels + pred_pixels)
+        if (gt_pixels + pred_pixels) > 0 else 1.0
+    )
+
+    precision = (
+        intersection / pred_pixels
+        if pred_pixels > 0 else 0.0
+    )
+
+    recall = (
+        intersection / gt_pixels
+        if gt_pixels > 0 else 0.0
+    )
+
+    return {
+        "global_iou": global_iou,
+        "global_dice": global_dice,
+        "precision": precision,
+        "recall": recall
+    }
+
+
+# ============================================================
+# 5. RUN ONE PIPELINE
 # ============================================================
 
 def run_pipeline(df, pipeline_name, pipeline_function):
@@ -119,28 +187,44 @@ def run_pipeline(df, pipeline_name, pipeline_function):
     for _, row in df.iterrows():
 
         try:
+
             image, ground_truth = load_sample(row)
+
+            # Measure pipeline inference time only
+            start_time = time.perf_counter()
 
             prediction = pipeline_function(image)
 
+            latency = (
+                time.perf_counter() - start_time
+            ) * 1000
+
             if prediction is None:
-                raise ValueError("Pipeline returned None.")
+                raise ValueError(
+                    "Pipeline returned None."
+                )
+
+            prediction = np.asarray(prediction)
 
             if prediction.ndim != 2:
-                raise ValueError("Prediction must be a 2D mask.")
+                raise ValueError(
+                    "Prediction must be a 2D mask."
+                )
 
             if prediction.shape != ground_truth.shape:
-                raise ValueError("Prediction size mismatch.")
+                raise ValueError(
+                    "Prediction size mismatch."
+                )
 
             # Convert prediction to 0 and 255
             prediction = (
                 (prediction > 0).astype(np.uint8) * 255
             )
 
-            # Calculate IoU using the shared function
-            metrics = calculate_iou(
-                ground_truth,
-                prediction
+            # Evaluate prediction
+            metrics = evaluate_single_image(
+                prediction,
+                ground_truth
             )
 
             prediction_path = (
@@ -154,33 +238,31 @@ def run_pipeline(df, pipeline_name, pipeline_function):
             )
 
             if not saved:
-                raise IOError(f"Could not save: {prediction_path}")
+                raise IOError(
+                    f"Could not save: {prediction_path}"
+                )
 
             records.append({
                 "name": row["name"],
                 "class": row["class"],
                 "split": row["split"],
-                **metrics
+                **metrics,
+                "latency_ms": latency
             })
 
         except Exception as error:
 
-            print(f"ERROR: {row['name']} - {error}")
+            print(
+                f"ERROR: {row['name']} - {error}"
+            )
 
             errors.append({
                 "name": row["name"],
                 "error": str(error)
             })
 
-    results_df = pd.DataFrame(records)
-
-    # Save individual image results
-    results_df.to_csv(
-        output_dir / f"{pipeline_name}_per_image.csv",
-        index=False
-    )
-
     # Save errors if any
+
     if errors:
 
         pd.DataFrame(errors).to_csv(
@@ -192,16 +274,34 @@ def run_pipeline(df, pipeline_name, pipeline_function):
             f"{pipeline_name}: {len(errors)} samples failed."
         )
 
-    if len(results_df) != len(df):
+    if len(records) != len(df):
+
         raise RuntimeError(
-            f"Expected {len(df)} results, got {len(results_df)}."
+            f"Expected {len(df)} results, got {len(records)}."
         )
 
-    # Class summary
+    results_df = pd.DataFrame(records)
+
+    # Save per-image results
+
+    results_df.to_csv(
+        output_dir / f"{pipeline_name}_per_image.csv",
+        index=False
+    )
+
+    # Class-wise summary
+
     class_summary = (
         results_df
-        .groupby(["split", "class"])["iou"]
-        .agg(["count", "mean", "median", "std"])
+        .groupby(["split", "class"])
+        .agg(
+            count=("iou", "count"),
+            mean_iou=("iou", "mean"),
+            mean_dice=("dice", "mean"),
+            mean_precision=("precision", "mean"),
+            mean_recall=("recall", "mean"),
+            mean_latency_ms=("latency_ms", "mean")
+        )
         .reset_index()
     )
 
@@ -210,13 +310,41 @@ def run_pipeline(df, pipeline_name, pipeline_function):
         index=False
     )
 
-    print(f"Completed: {len(results_df)} samples")
+    # Global metrics
 
-    return results_df
+    global_metrics = calculate_global_metrics(
+        results_df
+    )
+
+    global_summary = pd.DataFrame([{
+        "pipeline": pipeline_name,
+        "total_images": len(results_df),
+        **global_metrics,
+        "mean_latency_ms": results_df["latency_ms"].mean()
+    }])
+
+    global_summary.to_csv(
+        output_dir / f"{pipeline_name}_global_summary.csv",
+        index=False
+    )
+
+    print(
+        f"Completed: {len(results_df)} samples"
+    )
+
+    print(
+        f"Global IoU: {global_metrics['global_iou']:.6f}"
+    )
+
+    print(
+        f"Mean latency: {results_df['latency_ms'].mean():.4f} ms"
+    )
+
+    return results_df, global_summary
 
 
 # ============================================================
-# 5. MAIN
+# 6. MAIN
 # ============================================================
 
 def main():
@@ -230,11 +358,16 @@ def main():
     )
 
     # Select Validation only
-    df = df[df["split"] == SPLIT_TO_RUN].copy()
 
-    if len(df) != 36:
+    df = df[
+        df["split"] == SPLIT_TO_RUN
+    ].copy()
+
+    if len(df) != EXPECTED_SAMPLES:
+
         raise RuntimeError(
-            f"Expected 36 validation samples, found {len(df)}"
+            f"Expected {EXPECTED_SAMPLES} validation samples, "
+            f"found {len(df)}."
         )
 
     print("Selected split:", SPLIT_TO_RUN)
@@ -249,11 +382,13 @@ def main():
     )
 
     all_results = []
+    all_summaries = []
 
-    # Run all three pipelines
+    # Run all pipelines
+
     for pipeline_name, pipeline_function in PIPELINES.items():
 
-        results_df = run_pipeline(
+        results_df, global_summary = run_pipeline(
             df,
             pipeline_name,
             pipeline_function
@@ -262,8 +397,10 @@ def main():
         results_df["pipeline"] = pipeline_name
 
         all_results.append(results_df)
+        all_summaries.append(global_summary)
 
-    # Combine results
+    # Combine per-image results
+
     combined_results = pd.concat(
         all_results,
         ignore_index=True
@@ -274,12 +411,11 @@ def main():
         index=False
     )
 
-    # Compare pipelines
-    comparison = (
-        combined_results
-        .groupby("pipeline")["iou"]
-        .agg(["count", "mean", "median", "std"])
-        .reset_index()
+    # Combine global summaries
+
+    comparison = pd.concat(
+        all_summaries,
+        ignore_index=True
     )
 
     comparison.to_csv(
@@ -287,11 +423,15 @@ def main():
         index=False
     )
 
+    # Final comparison
+
     print("\n" + "=" * 60)
     print("FINAL VALIDATION COMPARISON")
     print("=" * 60)
 
-    print(comparison.to_string(index=False))
+    print(
+        comparison.to_string(index=False)
+    )
 
     print("\nValidation completed successfully.")
 
