@@ -1,21 +1,17 @@
-## Interactive Demo Walkthrough (Field-PDD Studio)
+### Field-PDD Studio (`demo_app.py`)
 
-### 1. Overview & Unseen EvaluationField-PDD Studio is an interactive Streamlit demonstration application built with OpenCV and NumPy to evaluate image-processing stages on previously unseen inputs—either user-uploaded images (PNG, JPG, JPEG) or built-in test presets covering low-light contrast, specular glare, and heavy noise with fine texture. Rather than showing static outputs, the interface lets reviewers test parameter changes live, monitor presentation pacing with a session timer and three-minute story guide, and inspect real failure modes alongside practical mitigations.
+An interactive Streamlit application for inspecting unseen images, tuning image-processing parameters automatically, and walking through sequential enhancement, restoration, segmentation, morphological refinement, and failure-mode analysis.
 
----
+#### Auto-Tune Logic
+Before applying manual adjustments, **Auto-Tune** inspects the input image (`Mean`, `Std`, `Glare`, and `HF-Noise` / impulse activity) and configures parameters across four stages:
+* **Diagnosis:** Measures overall brightness (`Mean`), contrast (`Std`), bright specular glare (`>= 245`), and high-frequency / impulse noise (`Laplacian` std and extreme values).
+* **Restoration:** Selects `Median Filter` with adaptive kernel size (`k=5` for heavy noise/spikes, `k=3` for lighter noise) to suppress impulse noise while preserving edges.
+* **Enhancement:** Applies `Gamma + CLAHE` on the `LAB` luminance (`L`) channel so brightness and local contrast improve without distorting `a`/`b` chromaticity, scaling `Gamma` and `CLAHE Clip Limit` based on lighting and glare.
+* **Segmentation & Morphology:** Switches between `Adaptive Mean` + `Opening` (under glare or low contrast) and `Otsu Threshold` + `Closing` (under stable lighting and contrast).
 
-### 2. Stage-by-Stage Workflow
-
-#### EnhancementConverts the input image into the LAB color space and isolates the lightness channel (L) from the chromaticity channels (a and b) before applying a lookup-table Gamma correction followed by CLAHE. Processing illumination on L improves brightness and local contrast while keeping original color balance intact.
-
-#### RestorationIntroduces configurable Salt & Pepper impulse noise and applies a Median filter before LAB contrast enhancement. Because rank-order median filtering removes extreme pixel spikes while preserving sharp boundaries better than linear smoothing, it prepares cleaner data for subsequent stages.
-
-#### Segmentation & Edge OverlaysConverts the image to grayscale and evaluates Otsu Threshold (displaying the automatically computed threshold value), Global Threshold, Adaptive Mean, Sobel Gradient, and Laplacian Edges. Results are presented as binary masks and colored overlays with adjustable highlight colors and opacity, alongside Active Pixels, Coverage Ratio, and direct PNG download buttons for both the mask and overlay.
-
-#### End-to-End PipelineLinks the workflow sequentially—Input / Noisy → Restored (Median) → Enhanced (Gamma + CLAHE) → Segmented Overlay—with optional inclusion of the noise-and-median step, live coverage metrics, and a PNG download button for the final pipeline output.
-
-#### Failure Case & MitigationDemonstrates how sensitive detectors (such as Laplacian Edges or unsmoothed gradients) or low C offsets in Adaptive Mean can over-trigger on specular glare or fine-scale noise in unseen images, inflating Coverage Ratio and false positives. It compares the unmitigated result against a mitigated setup using median smoothing, capped CLAHE clip limits, and higher Adaptive C offsets.
-
----
-
-### 3. Running the DemoInstall streamlit, opencv-python, and numpy, then launch the application with streamlit run app/demo_app.py
+#### Stages & Quantitative Metrics
+* **Enhancement (`LAB` / `L` channel):** Compares `Gamma Correction`, `Gamma + CLAHE (LAB)`, `Histogram Equalization (L)`, and `Log Transform`, tracking `Luma Mean` (brightness balance) and `Luma Std` (contrast).
+* **Restoration:** Evaluates `Salt & Pepper` noise suppression using `Median Filter`, `Mean Filter`, and `2D DFT Low-Pass Filter` (with log-magnitude spectrum view), reporting `MSE` and `PSNR`.
+* **Segmentation & Edge Overlays:** Supports `Otsu Threshold`, `Global Threshold`, `Adaptive Mean`, `Sobel Gradient`, and `Laplacian Edges` (with edge cutoff normalization), followed by morphological refinement (`None`, `Opening`, `Closing`, `Fill Holes`) and colored overlays, tracking `Active Pixels`, `Coverage Ratio`, `Otsu Auto Threshold`, and `Components (8-conn)`.
+* **Pipeline:** Runs `Input / Noisy -> Restored -> Enhanced -> Segmented` sequentially and reports `Pipeline Active Pixels`, `Pipeline Coverage`, and `Components (8-conn)`.
+* **Failure Case:** Contrasts brittle settings (such as unsmoothed `Laplacian` / `Sobel`, low `C` in `Adaptive Mean`, or `Otsu` under glare/noise) against a mitigated configuration (`Median` + tuned `CLAHE` + `Adaptive C` + `Opening`) to show false-positive reduction.
