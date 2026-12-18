@@ -1,13 +1,3 @@
-"""Threshold, edge, point and line studies. The test split is never read.
-
-No morphology in the studies; the only opening is inside the mandatory simple baseline.
-
-python src/run_segmentation_experiments.py --root Dataset --author "Your Name"
-Settings are selected on train and checked on val. Every method here is deterministic,
-so no random number is drawn and the logged seed is 0. The two mandatory baselines
-(fixed T=127, Otsu + 3 x 3 opening) run on raw gray and are logged beside the studies,
-but they are never the selected final configuration.
-"""
 import argparse
 import os
 import time
@@ -24,7 +14,7 @@ import pandas as pd
 import segmentation as seg
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 CHANNELS = ("inv_gray", "lab_a", "lab_b", "lab_ab")
 BASELINES = ("baseline_trivial", "baseline_simple")
@@ -43,10 +33,7 @@ def content_box(bgr, limit=30):
 
 
 def channel(bgr, name):
-    """One single-channel input, lesions expected bright. lab_ab is a + 0.5 b.
 
-    "gray" is the raw grayscale image used by the two baselines.
-    """
     if name == "gray":
         return cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     if name == "inv_gray":
@@ -58,7 +45,6 @@ def channel(bgr, name):
 
 
 def apply_method(x, method, value):
-    """Run one method; value is a dict of its parameters."""
     if method == "global":
         return seg.global_threshold(x, value["t"])
     if method == "otsu":
@@ -81,7 +67,6 @@ def apply_method(x, method, value):
 
 
 def configurations():
-    """(channel, method, parameters): every family varies one factor at a time."""
     out = []
     for ch in CHANNELS:
         for t in (115, 127, 135, 145, 160):
@@ -105,7 +90,6 @@ def configurations():
 
 
 def load(root, row):
-    """Image, label and content box of one sample."""
     bgr = cv2.imread(str(Path(root) / row["image"]))
     gt = cv2.imread(str(Path(root) / row["label"]), cv2.IMREAD_GRAYSCALE)
     if bgr is None or gt is None:
@@ -114,7 +98,6 @@ def load(root, row):
 
 
 def predict(bgr, box, config):
-    """Full-size 0/1 mask; padding stays background."""
     name, method, value = config
     out = np.zeros(bgr.shape[:2], np.uint8)
     out[box] = apply_method(channel(bgr[box], name), method, value)
@@ -149,7 +132,6 @@ def ratio(top, bottom, empty):
 
 
 def settings(config):
-    """Descriptive CSV columns of one configuration."""
     name, method, value = config
     kernel = {"roberts": 2, "prewitt": 3, "sobel": 3, "laplacian": 3, "log": 3,
               "point": 3, "edge_linking": 3, "hough": 3}.get(method)
@@ -168,7 +150,6 @@ def settings(config):
 
 
 def build_table(dev, data, author):
-    """One per_image row per image and configuration, then summary rows."""
     frames = []
     truth, outside = data[:, -1, 0], data[:, -1, 1]
     for i, config in enumerate(configurations()):
@@ -216,7 +197,6 @@ def build_table(dev, data, author):
 
 
 def figure(path, samples, root, columns):
-    """One row per sample: image, ground truth, then one column per configuration."""
     titles = ["original", "ground truth"] + list(columns)
     fig, axes = plt.subplots(len(samples), len(titles), squeeze=False,
                              figsize=(3 * len(titles), 3 * len(samples)))
@@ -236,7 +216,6 @@ def figure(path, samples, root, columns):
 
 
 def main():
-    """Log every run, select on train, save figures and the final masks."""
     p = argparse.ArgumentParser()
     p.add_argument("--root", default="Dataset")
     p.add_argument("--csv", default="split.csv")
