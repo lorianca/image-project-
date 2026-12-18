@@ -1,4 +1,3 @@
-"""NumPy-vs-OpenCV and bad-input checks: python src/test_segmentation.py"""
 import cv2
 import numpy as np
 
