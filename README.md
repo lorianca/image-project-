@@ -1,4 +1,4 @@
-# Segmentation Baselines (Checkpoint 2)
+# Segmentation
 
 NumPy thresholding implementations, baseline segmentation methods, IoU evaluation, and CSV experiment logging for the segmentation work package.
 
