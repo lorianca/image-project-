@@ -6,13 +6,14 @@ from datetime import date
 import cv2
 import numpy as np
 
-# Columns of the shared experiment log
+from metrics import iou
+
 LOG_FIELDS = ["run_id", "date", "author", "pipeline", "stage", "method",
               "parameters", "seed", "time_s", "metric_name", "metric_value"]
 
 
 def validate_image(image):
-    ## Return image as an array raise ValueError unless non-empty 2-D uint8
+    """Return image as an array; raise ValueError unless non-empty 2-D uint8."""
     image = np.asarray(image)
     if image.ndim != 2 or image.dtype != np.uint8 or image.size == 0:
         raise ValueError(f"Image must be a non-empty 2D uint8 array, got shape "
@@ -21,13 +22,13 @@ def validate_image(image):
 
 
 def check_foreground(foreground):
-    #Raise ValueError unless ``foreground`` is 'bright' or 'dark'
+    """Raise ValueError unless ``foreground`` is 'bright' or 'dark'."""
     if foreground not in ("bright", "dark"):
         raise ValueError("foreground must be 'bright' or 'dark'")
 
 
 def global_threshold(image, threshold=127, foreground="bright"):
-    ##Fixed threshold: ``image > threshold`` (bright) or ``<= threshold`` (dark).
+    
     image = validate_image(image)
     check_foreground(foreground)
     if not 0 <= threshold <= 255:
@@ -37,7 +38,7 @@ def global_threshold(image, threshold=127, foreground="bright"):
 
 
 def otsu_threshold(image):
-   
+    """NumPy Otsu: the t that maximizes the between-class variance."""
     image = validate_image(image)
     p = np.bincount(image.ravel(), minlength=256) / image.size
     w, m = np.cumsum(p), np.cumsum(p * np.arange(256))
@@ -50,7 +51,7 @@ def otsu_threshold(image):
 
 
 def verify_otsu(image):
-    ##True if the NumPy Otsu gives OpenCV's threshold and mask
+    """True if the NumPy Otsu gives OpenCV's threshold and mask."""
     image = validate_image(image)
     t = otsu_threshold(image)
     cv_t, cv_mask = cv2.threshold(image, 0, 1, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
@@ -58,27 +59,20 @@ def verify_otsu(image):
 
 
 def trivial_baseline(image, foreground="bright"):
-    ##Baseline 1: fixed threshold of 127 on the raw grayscale image
+    """Baseline 1: fixed threshold of 127 on the raw grayscale image."""
     return global_threshold(image, 127, foreground)
 
 
 def simple_baseline(image, foreground="bright"):
-    ##Baseline 2: Otsu threshold, then one 3 x 3 square opening
+    """Baseline 2: Otsu threshold, then one 3 x 3 square opening."""
     mask = global_threshold(image, otsu_threshold(image), foreground)
     return cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 
 
-def iou(pred, truth):
-    ##IoU of two masks (1.0 if both empty) Fallback: use ``metrics.py`` IoU
-    pred, truth = np.asarray(pred) > 0, np.asarray(truth) > 0
-    if pred.shape != truth.shape:
-        raise ValueError("Prediction and ground truth shapes differ.")
-    union = np.logical_or(pred, truth).sum()
-    return float(np.logical_and(pred, truth).sum() / union) if union else 1.0
 
 
 def log_run(path, row):
-    ##Append one run (dict keyed by ``LOG_FIELDS``) to the CSV, header once
+    """Append one run (dict keyed by ``LOG_FIELDS``) to the CSV, header once."""
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     new_file = not os.path.exists(path)
     with open(path, "a", newline="", encoding="utf-8") as f:
@@ -90,7 +84,7 @@ def log_run(path, row):
 
 def measure_baselines(images, masks, foreground="bright", author="", log_path=None,
                       metric=iou, seed=0):
-   
+    """Score both baselines on development images and optionally log them."""
     check_foreground(foreground)
     if len(images) != len(masks) or len(images) == 0:
         raise ValueError("Images and masks must have equal non-zero lengths.")
@@ -122,7 +116,7 @@ def measure_baselines(images, masks, foreground="bright", author="", log_path=No
 
 
 def _self_check():
-    ## Otsu vs OpenCV, hand-worked examples, and a guard that foreground is used
+    """Otsu vs OpenCV, hand-worked examples, and a guard that foreground is used."""
     for s in range(30):
         base = np.random.default_rng(s).integers(0, 256, (64, 64))
         img = np.clip(base // (s % 3 + 1) + 20 * s, 0, 255).astype(np.uint8)
@@ -169,42 +163,20 @@ def _self_check():
 # -------------------- Adaptive Thresholding --------------------
 
 def adaptive_mean_numpy(gray, block_size=31, C=5, polarity="bright"):
-    """Pure NumPy adaptive-mean threshold with replicated-edge padding."""
+    """NumPy adaptive mean using replicated borders (OpenCV BORDER_REPLICATE)."""
     a = validate_image(gray)
-
     if block_size < 3 or block_size % 2 == 0:
         raise ValueError("block_size must be odd and >=3")
-
     check_foreground(polarity)
-
     r = block_size // 2
-
-    padded = np.pad(
-        a.astype(np.float64),
-        ((r, r), (r, r)),
-        mode="edge"
-    )
-
-    integral = np.pad(
-        padded.cumsum(0).cumsum(1),
-        ((1, 0), (1, 0)),
-        mode="constant"
-    )
-
-    sums = (
-        integral[block_size:, block_size:]
-        - integral[:-block_size, block_size:]
-        - integral[block_size:, :-block_size]
-        + integral[:-block_size, :-block_size]
-    )
-
-    mean = sums / (block_size * block_size)
+    padded = np.pad(a.astype(np.float64), ((r, r), (r, r)), mode="edge")
+    integral = np.pad(padded.cumsum(0).cumsum(1), ((1, 0), (1, 0)), mode="constant")
+    sums = (integral[block_size:, block_size:] - integral[:-block_size, block_size:]
+            - integral[block_size:, :-block_size] + integral[:-block_size, :-block_size])
+    mean = np.rint(sums / float(block_size * block_size))
     z = a.astype(np.float64)
-
-    if polarity == "bright":
-        return (z > mean - float(C)).astype(np.uint8)
-
-    return (z <= mean - float(C)).astype(np.uint8)
+    return ((z > mean - float(C)) if polarity == "bright" else
+            (z <= mean - float(C))).astype(np.uint8)
 
 
 def adaptive_mean_opencv(gray, block_size=31, C=5, polarity="bright"):
@@ -236,306 +208,278 @@ def adaptive_mean_opencv(gray, block_size=31, C=5, polarity="bright"):
 
 # -------------------- Edge Detection Kernels --------------------
 
-_KERNELS = {
-    "roberts_x": np.array(
-        [[1, 0], [0, -1]], np.float32
-    ),
-
-    "roberts_y": np.array(
-        [[0, 1], [-1, 0]], np.float32
-    ),
-
-    "prewitt_x": np.array(
-        [[-1, 0, 1],
-         [-1, 0, 1],
-         [-1, 0, 1]], np.float32
-    ),
-
-    "prewitt_y": np.array(
-        [[-1, -1, -1],
-         [0, 0, 0],
-         [1, 1, 1]], np.float32
-    ),
-
-    "sobel_x": np.array(
-        [[-1, 0, 1],
-         [-2, 0, 2],
-         [-1, 0, 1]], np.float32
-    ),
-
-    "sobel_y": np.array(
-        [[-1, -2, -1],
-         [0, 0, 0],
-         [1, 2, 1]], np.float32
-    )
+# Each operator stores its x/y kernels together.
+KERNELS = {
+    "roberts": (np.array([[1, 0], [0, -1]], np.float32),
+                np.array([[0, 1], [-1, 0]], np.float32)),
+    "prewitt": (np.array([[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]], np.float32),
+                np.array([[-1, -1, -1], [0, 0, 0], [1, 1, 1]], np.float32)),
+    "sobel": (np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], np.float32),
+              np.array([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], np.float32)),
 }
-
-
-# -------------------- NumPy Correlation --------------------
-
-def _correlate_numpy(gray, kernel):
-    """2D correlation with symmetric padding."""
-    a = validate_image(gray).astype(np.float32)
-
-    kh, kw = kernel.shape
-
-    py0, px0 = (kh - 1) // 2, (kw - 1) // 2
-    py1, px1 = kh // 2, kw // 2
-
-    padded = np.pad(
-        a,
-        ((py0, py1), (px0, px1)),
-        mode="symmetric"
-    )
-
-    windows = np.lib.stride_tricks.sliding_window_view(
-        padded,
-        (kh, kw)
-    )
-
-    return np.einsum(
-        "ijkl,kl->ij",
-        windows,
-        kernel.astype(np.float32),
-        optimize=True
-    )
-
-
-# -------------------- Gradient Magnitude --------------------
-
-def gradient_magnitude_numpy(gray, method="sobel"):
-    """Calculate gradient magnitude using Roberts, Prewitt or Sobel."""
-    validate_image(gray)
-
-    if method not in ("roberts", "prewitt", "sobel"):
-        raise ValueError(
-            "method must be roberts/prewitt/sobel"
-        )
-
-    gx = _correlate_numpy(
-        gray,
-        _KERNELS[method + "_x"]
-    )
-
-    gy = _correlate_numpy(
-        gray,
-        _KERNELS[method + "_y"]
-    )
-
-    return np.hypot(gx, gy)
-
-
-# -------------------- Laplacian --------------------
-
-def laplacian_numpy(gray):
-    """Calculate Laplacian response."""
-    validate_image(gray)
-
-    kernel = np.array(
-        [[0, 1, 0],
-         [1, -4, 1],
-         [0, 1, 0]],
-        np.float32
-    )
-
-    return _correlate_numpy(gray, kernel)
 
 
 # -------------------- Edge Mask --------------------
 
-def edge_mask(
-    gray,
-    method="sobel",
-    percentile=85,
-    canny_low=50,
-    canny_high=150
-):
-    """Generate binary edge mask."""
-
+def edge_mask(gray, method="sobel", percentile=85, canny_low=50, canny_high=150):
+    """Keep the strongest positive edge responses; zero responses stay background."""
     a = validate_image(gray)
-
     if not 0 <= percentile <= 100:
         raise ValueError("percentile must be between 0 and 100")
-
     if canny_low < 0 or canny_high < canny_low:
         raise ValueError("Invalid Canny thresholds")
-
-    if method in ("sobel", "prewitt", "roberts"):
-
-        response = gradient_magnitude_numpy(a, method)
-
-        return (
-            response >= np.percentile(response, percentile)
-        ).astype(np.uint8)
-
-    if method == "laplacian":
-
-        response = np.abs(laplacian_numpy(a))
-
-        return (
-            response >= np.percentile(response, percentile)
-        ).astype(np.uint8)
-
-    if method == "log":
-
-        smoothed = cv2.GaussianBlur(
-            a,
-            (0, 0),
-            1.0,
-            borderType=cv2.BORDER_REFLECT
-        )
-
-        response = np.abs(
-            cv2.Laplacian(
-                smoothed,
-                cv2.CV_32F,
-                ksize=3,
-                borderType=cv2.BORDER_REFLECT
-            )
-        )
-
-        return (
-            response >= np.percentile(response, percentile)
-        ).astype(np.uint8)
-
     if method == "canny":
-
-        return (
-            cv2.Canny(a, canny_low, canny_high) > 0
-        ).astype(np.uint8)
-
-    raise ValueError("Unsupported edge method")
+        return (cv2.Canny(a, canny_low, canny_high) > 0).astype(np.uint8)
+    response = edge_response(a, method)
+    positive = response[response > 0]
+    if positive.size == 0:
+        return np.zeros(a.shape, np.uint8)
+    cutoff = np.percentile(positive, percentile)
+    return ((response > 0) & (response >= cutoff)).astype(np.uint8)
 
 
 # -------------------- Point Detection --------------------
 
 def point_mask(gray, threshold=200):
-    """Detect bright point candidates."""
+    """Detect isolated points using the absolute 8-neighbour Laplacian response."""
     a = validate_image(gray)
-
-    if not 0 <= threshold <= 255:
-        raise ValueError("threshold must be between 0 and 255")
-
-    return (a >= threshold).astype(np.uint8)
+    if not 0 <= threshold <= 2040:
+        raise ValueError("threshold must be between 0 and 2040")
+    kernel = np.array([[-1, -1, -1], [-1, 8, -1], [-1, -1, -1]], np.float64)
+    return (np.abs(correlate(a, kernel)) >= threshold).astype(np.uint8)
 
 
 # -------------------- Line Detection --------------------
 
 def line_mask(gray, orientation="horizontal", threshold=0):
-    """Detect line candidates using morphological top-hat."""
-
+    """Detect directional 3x3 line responses using correlation kernels."""
     a = validate_image(gray)
-
-    kernels = {
-        "horizontal": cv2.getStructuringElement(
-            cv2.MORPH_RECT, (9, 1)
-        ),
-
-        "vertical": cv2.getStructuringElement(
-            cv2.MORPH_RECT, (1, 9)
-        ),
-
-        "diagonal45": np.eye(9, dtype=np.uint8),
-
-        "diagonal135": np.fliplr(
-            np.eye(9, dtype=np.uint8)
-        )
-    }
-
-    if orientation not in kernels:
+    if orientation not in LINE_KERNELS:
         raise ValueError("Unknown orientation")
-
     if threshold < 0:
         raise ValueError("threshold must be >= 0")
-
-    response = cv2.morphologyEx(
-        a,
-        cv2.MORPH_TOPHAT,
-        kernels[orientation]
-    )
-
-    return (response > threshold).astype(np.uint8)
+    return (correlate(a, LINE_KERNELS[orientation]) >= threshold).astype(np.uint8)
 
 
-# -------------------- Hand Worked Otsu Example --------------------
-
-def hand_worked_otsu_example():
-    """Check Otsu using a small hand-worked example."""
-
-    x = np.array(
-        [10] * 15 + [90] * 10,
-        dtype=np.uint8
-    ).reshape(5, 5)
-
-    t = otsu_threshold(x)
-
-    return {
-        "class_probabilities": (0.6, 0.4),
-        "between_class_variance": 1536.0,
-        "expected_threshold": 10,
-        "computed_threshold": t,
-        "passed": t == 10
-    }
 
 
 # -------------------- Implementation Comparison --------------------
 
 def compare_implementations(seed=281):
-    """Compare NumPy implementations with OpenCV."""
-
+    """Compare NumPy and OpenCV implementations with aligned border rules."""
     rng = np.random.default_rng(seed)
-
-    a = rng.integers(
-        0, 256,
-        (64, 64),
-        dtype=np.uint8
-    )
-
-    # Otsu comparison
+    a = rng.integers(0, 256, (64, 64), dtype=np.uint8)
     tn = otsu_threshold(a)
-
-    tc, _ = cv2.threshold(
-        a,
-        0,
-        255,
-        cv2.THRESH_BINARY + cv2.THRESH_OTSU
-    )
-
-    # Adaptive threshold comparison
+    tc, _ = cv2.threshold(a, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     an = adaptive_mean_numpy(a, 11, 5)
     ac = adaptive_mean_opencv(a, 11, 5)
+    gx, gy = KERNELS["sobel"]
+    mag_np = np.hypot(correlate(a, gx), correlate(a, gy))
+    mag_cv = cv2.magnitude(
+        cv2.Sobel(a, cv2.CV_64F, 1, 0, ksize=3, borderType=cv2.BORDER_REFLECT),
+        cv2.Sobel(a, cv2.CV_64F, 0, 1, ksize=3, borderType=cv2.BORDER_REFLECT))
+    corr = float(np.corrcoef(mag_np.ravel(), mag_cv.ravel())[0, 1])
+    return {"otsu_exact": bool(tn == int(tc)), "otsu_numpy": tn, "otsu_opencv": int(tc),
+            "adaptive_pixel_agreement": float(np.mean(an == ac)),
+            "adaptive_max_difference": int(np.max(np.abs(an.astype(int) - ac.astype(int)))),
+            "sobel_max_abs_difference": float(np.max(np.abs(mag_np - mag_cv))),
+            "sobel_correlation": corr}
 
-    # Sobel comparison
-    gx = gradient_magnitude_numpy(a, "sobel")
 
-    gx_ref = cv2.magnitude(
-        cv2.Sobel(
-            a, cv2.CV_32F, 1, 0,
-            ksize=3,
-            borderType=cv2.BORDER_REFLECT
-        ),
 
-        cv2.Sobel(
-            a, cv2.CV_32F, 0, 1,
-            ksize=3,
-            borderType=cv2.BORDER_REFLECT
-        )
-    )
 
-    return {
-        "otsu_exact": bool(tn == int(tc)),
-        "otsu_numpy": tn,
-        "otsu_opencv": int(tc),
+# Directional line kernels used by the line detector and experiment runner.
+LINE_KERNELS = {
+    "horizontal": np.array([[-1, -1, -1], [2, 2, 2], [-1, -1, -1]], np.float32),
+    "vertical": np.array([[-1, 2, -1], [-1, 2, -1], [-1, 2, -1]], np.float32),
+    "diagonal45": np.array([[2, -1, -1], [-1, 2, -1], [-1, -1, 2]], np.float32),
+    "diagonal135": np.array([[-1, -1, 2], [-1, 2, -1], [2, -1, -1]], np.float32),
+}
 
-        "adaptive_pixel_agreement": float(
-            np.mean(an == ac)
-        ),
+def correlate(gray, kernel):
+    """NumPy correlation, same size, symmetric border (cv2.BORDER_REFLECT)."""
+    a = validate_image(gray).astype(np.float64)
+    k = np.asarray(kernel, dtype=np.float64)
+    if k.ndim != 2 or k.size == 0:
+        raise ValueError("kernel must be a non-empty 2D array")
+    kh, kw = k.shape
+    py0, px0 = (kh - 1) // 2, (kw - 1) // 2
+    py1, px1 = kh // 2, kw // 2
+    padded = np.pad(a, ((py0, py1), (px0, px1)), mode="symmetric")
+    windows = np.lib.stride_tricks.sliding_window_view(padded, (kh, kw))
+    return np.einsum("ijkl,kl->ij", windows, k, optimize=True)
 
-        "sobel_max_abs_difference": float(
-            np.max(np.abs(gx - gx_ref))
-        )
-    }
+def gradient_magnitude(gray, method="sobel"):
+    """sqrt(gx^2 + gy^2) with Roberts, Prewitt or Sobel masks."""
+    a = validate_image(gray)
+    if method not in KERNELS:
+        raise ValueError("method must be roberts/prewitt/sobel")
+    gx, gy = KERNELS[method]
+    return np.hypot(correlate(a, gx), correlate(a, gy))
 
+def edge_response(gray, method="sobel", sigma=1.0):
+    """Edge strength for roberts, prewitt, sobel, laplacian or log."""
+    a = validate_image(gray)
+    if method in KERNELS:
+        return gradient_magnitude(a, method)
+    if method == "laplacian":
+        kernel = np.array([[0, 1, 0], [1, -4, 1], [0, 1, 0]], np.float64)
+        return np.abs(correlate(a, kernel))
+    if method == "log":
+        if sigma <= 0:
+            raise ValueError("sigma must be > 0")
+        blurred = cv2.GaussianBlur(a, (0, 0), float(sigma), borderType=cv2.BORDER_REFLECT)
+        return np.abs(cv2.Laplacian(blurred, cv2.CV_64F, ksize=1,
+                                    borderType=cv2.BORDER_REFLECT))
+    raise ValueError(f"Unknown edge method: {method}")
+
+def adaptive_gaussian(gray, block_size=31, C=5, foreground="bright"):
+    """Adaptive Gaussian threshold (OpenCV library version)."""
+    a = validate_image(gray)
+    if block_size < 3 or block_size % 2 == 0:
+        raise ValueError("block_size must be odd and >=3")
+    check_foreground(foreground)
+    mode = cv2.THRESH_BINARY if foreground == "bright" else cv2.THRESH_BINARY_INV
+    result = cv2.adaptiveThreshold(a, 1, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                   mode, block_size, float(C))
+    return (result > 0).astype(np.uint8)
+
+def adaptive_mean(gray, block_size=31, C=5, foreground="bright"):
+    """Adaptive mean threshold used by the studies (OpenCV; the NumPy twin is
+    ``adaptive_mean_numpy`` and is tested to give identical masks)."""
+    return adaptive_mean_opencv(gray, block_size, C, foreground)
+
+# Vectorized neighbour candidate generation avoids scanning a Python window per edge.
+def edge_linking(gray, threshold=40, angle=None, tolerance=45, gap=5):
+  
+    a = validate_image(gray)
+    if threshold < 0 or tolerance < 0 or tolerance > 90 or gap < 0:
+        raise ValueError("Invalid edge-linking parameters")
+    if angle is not None and not np.isfinite(angle):
+        raise ValueError("angle must be a finite number or None")
+
+    gx, gy = (correlate(a, k) for k in KERNELS["sobel"])
+    magnitude = np.hypot(gx, gy)
+    edges = magnitude >= threshold
+    if not edges.any():
+        return np.zeros(a.shape, np.uint8)
+
+    # Gradient direction is perpendicular to the edge direction.
+    edge_orientation = (np.degrees(np.arctan2(gy, gx)) + 90) % 180
+    linked = edges.astype(np.uint8)
+    h, w = a.shape
+    ys, xs = np.nonzero(edges)
+    distance = gap + 1
+
+    for dy in range(-distance, distance + 1):
+        for dx in range(-distance, distance + 1):
+            if dx == 0 and dy == 0:
+                continue
+            yy_all, xx_all = ys + dy, xs + dx
+            valid = ((yy_all >= 0) & (yy_all < h) &
+                     (xx_all >= 0) & (xx_all < w))
+            src_y, src_x = ys[valid], xs[valid]
+            dst_y, dst_x = yy_all[valid], xx_all[valid]
+            hit = edges[dst_y, dst_x]
+            if not hit.any():
+                continue
+            src_y, src_x = src_y[hit], src_x[hit]
+            dst_y, dst_x = dst_y[hit], dst_x[hit]
+
+            direction = (np.degrees(np.arctan2(dy, dx)) + 180) % 180
+            local = edge_orientation[src_y, src_x]
+            direction_diff = np.abs((direction - local + 90) % 180 - 90)
+            keep = direction_diff <= tolerance
+            if angle is not None:
+                expected_diff = np.abs((float(angle) - local + 90) % 180 - 90)
+                keep &= expected_diff <= tolerance
+
+            for y1, x1, y2, x2 in zip(src_y[keep], src_x[keep],
+                                     dst_y[keep], dst_x[keep]):
+                cv2.line(linked, (int(x1), int(y1)),
+                         (int(x2), int(y2)), 1, 1)
+    return linked
+
+def hough_accumulator(mask, theta_step=1):
+    """NumPy Hough transform: votes[rho + offset, theta in degrees], integer rho bins."""
+    a = np.asarray(mask)
+    if a.ndim != 2 or a.size == 0 or theta_step <= 0:
+        raise ValueError("mask must be non-empty 2D and theta_step positive")
+    points = np.argwhere(a > 0)
+    thetas = np.arange(0, 180, theta_step)
+    radius = int(np.ceil(np.hypot(*a.shape)))
+    accumulator = np.zeros((2 * radius + 1, len(thetas)), dtype=np.uint64)
+    if points.size:
+        y, x = points[:, 0], points[:, 1]
+        for j, theta in enumerate(np.deg2rad(thetas)):
+            rho = np.rint(x * np.cos(theta) + y * np.sin(theta)).astype(np.int64)
+            accumulator[:, j] = np.bincount(rho + radius, minlength=2 * radius + 1)
+    return accumulator, radius
+
+def hough_lines(mask, threshold=1, max_lines=10):
+   
+    if threshold < 0 or max_lines <= 0:
+        raise ValueError("threshold must be non-negative and max_lines positive")
+    votes, offset = hough_accumulator(mask)
+    candidates = np.argwhere(votes >= threshold)
+    ranked = sorted(((int(votes[r, t]), int(r - offset), int(t))
+                     for r, t in candidates), reverse=True)
+    selected = []
+    for count, rho, theta in ranked:
+        if all(not ((abs(rho - old_rho) <= 1 and abs(theta - old_theta) <= 2)
+                    or (abs(rho + old_rho) <= 1 and 180 - abs(theta - old_theta) <= 2))
+               for old_rho, old_theta, _ in selected):
+            selected.append((rho, theta, count))
+            if len(selected) >= max_lines:
+                break
+    return selected
+
+def hough_mask(gray, votes=50):
+
+    a = validate_image(gray)
+    edges = edge_mask(a, "sobel", 95)
+    ys, xs = np.nonzero(edges)
+    keep = np.zeros(ys.size, bool)
+    for rho, theta, _ in hough_lines(edges, threshold=votes, max_lines=10):
+        angle = np.deg2rad(theta)
+        keep |= np.abs(xs * np.cos(angle) + ys * np.sin(angle) - rho) <= 1 + 1e-9
+    out = np.zeros(a.shape, np.uint8)
+    out[ys[keep], xs[keep]] = 1
+    return out
+
+
+def _extra_self_check():
+    """Detector sanity checks and NumPy-vs-OpenCV adaptive threshold."""
+    flat = np.full((8, 8), 9, np.uint8)
+    assert edge_mask(flat, "sobel", 50).sum() == 0
+    dot = np.zeros((5, 5), np.uint8); dot[2, 2] = 100
+    assert point_mask(dot, 800).sum() == 1
+    row = np.zeros((7, 7), np.uint8); row[3, :] = 50
+    detected = line_mask(row, "horizontal", 100)
+    assert detected[3, :].all()
+    assert detected.sum() >= 7
+    assert detected[:2, :].sum() == 0
+    # A vertical step with a short missing section in its boundary.
+    step = np.zeros((15, 15), np.uint8)
+    step[:, 8:] = 255
+    step[6:9, 8:] = 0
+    original_edges = np.hypot(
+        correlate(step, KERNELS["sobel"][0]),
+        correlate(step, KERNELS["sobel"][1])) >= 100
+    linked = edge_linking(step, threshold=100, angle=90,
+                          tolerance=45, gap=5)
+    assert linked.dtype == np.uint8
+    assert np.any((linked > 0) & ~original_edges)
+    assert linked[6:9, 7:9].any()
+    rng = np.random.default_rng(281)
+    sample = rng.integers(0, 256, (32, 40), np.uint8)
+    ref = cv2.adaptiveThreshold(sample, 1, cv2.ADAPTIVE_THRESH_MEAN_C,
+                                cv2.THRESH_BINARY, 11, 5)
+    assert np.array_equal(adaptive_mean_numpy(sample, 11, 5), ref)
+    assert np.array_equal(adaptive_gaussian(sample, 11, 5),
+                          cv2.adaptiveThreshold(sample, 1, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+                                                cv2.THRESH_BINARY, 11, 5))
 
 if __name__ == "__main__":
     _self_check()
+    _extra_self_check()
