@@ -1,4 +1,4 @@
-# Classical Image Processing Pipeline for Field-PDD Leaf Lesion Quantification
+#  Image Processing for Field-PDD Leaf Lesion Quantification
 
 **Repository:** https://github.com/lorianca/image-project-
 
