@@ -12,7 +12,7 @@ from src.data import degrade_image
 SEEDS = [42, 101, 2026]
 NOISE_TYPES = ["gaussian", "speckle", "salt_and_pepper"]
 LEVELS = {
-    "low": 0.05,     # عدّلي القيم حسب تعريف الدالة في src/data.py
+    "low": 0.05,     
     "medium": 0.15,
     "high": 0.30,
 }
@@ -23,10 +23,7 @@ IGNORE_VALUE = 127
 
 
 def load_test_samples(split_csv: Path, split_name: str):
-    """
-    عدّلي أسماء الأعمدة (image_path, mask_path, split)
-    لو أسماء الأعمدة في split.csv مختلفة عندكم.
-    """
+
     samples = []
     with split_csv.open("r", newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
