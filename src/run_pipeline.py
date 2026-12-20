@@ -25,6 +25,7 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 DATASET_DIR = Path(
     "/root/.cache/kagglehub/datasets/alexzcheny/testdataset/versions/7/Dataset"
 )
+
 SPLIT_CSV = PROJECT_DIR / "split.csv"
 
 SPLIT_TO_RUN = "test"
@@ -61,7 +62,9 @@ def load_manifest():
 
     for column in required_columns:
         if column not in df.columns:
-            raise ValueError(f"Missing column: {column}")
+            raise ValueError(
+                f"Missing column: {column}"
+            )
 
     return df
 
@@ -126,7 +129,8 @@ def calculate_global_metrics(results_df):
     )
 
     global_iou = (
-        intersection / union if union > 0 else 1.0
+        intersection / union
+        if union > 0 else 1.0
     )
 
     global_dice = (
@@ -166,8 +170,15 @@ def run_pipeline(df, pipeline_name, pipeline_function):
 
     predictions_dir = output_dir / "predictions"
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-    predictions_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    predictions_dir.mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
     records = []
     errors = []
