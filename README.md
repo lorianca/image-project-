@@ -53,15 +53,16 @@ For evaluation:
 - Pixels with value `127` are excluded from metric calculations.
 - Ground-truth masks remain unchanged throughout the processing pipeline.
 
-### Dataset Characteristics
+### Exploratory Data Analysis (EDA) & Design Decisions
 
-- Image format: RGB.
-- Image resolution: 640 × 640 pixels.
-- Image type: 8-bit, 3-channel images.
-- Total images: 240.
-- Disease classes: 3.
-
----
+| Image Property | Observation / Consideration | Linked Design Decision |
+|---|---|---|
+| **Data Type & Range** | Images stored as `uint8` (`0–255`); masks use `0`, `127`, `255` | Convert images to `float32` (`[0, 1]`) inside `degrade_image`, then `clip`/`round` back to `uint8`; exclude `127` pixels from evaluation. |
+| **Size / Resolution** | Varying/raw dimensions across source images | Keep pixel-level masks aligned with input dimensions during evaluation without arbitrary resizing. |
+| **Gray Levels & Histograms** | Overlapping intensity distributions between healthy leaf tissue and lesions | Applied **CLAHE** (on L channel in LAB) and **Gamma correction (0.7)** to enhance contrast, and included Otsu thresholding as a baseline. |
+| **Illumination** | Non-uniform field lighting and shadows on leaves | Avoid relying on a single fixed threshold (`trivial_baseline: gray > 127`) as the final solution; explore adaptive local contrast (CLAHE). |
+| **Noise** | Sensitivity of classical thresholding and edge detectors to noise | Built controlled noise degradation (`gaussian`, `speckle`, `salt_and_pepper`) with fixed `seed=42` and evaluated 3×3 median filtering. |
+| **Color Spectrum** | Color cues help distinguish rust/blight lesions from healthy green tissue | Supported RGB loading and LAB-space CLAHE enhancement; recognized that grayscale-only thresholding discards chromatic information. |
 
 ## 2. Target User and Task
 
