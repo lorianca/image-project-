@@ -22,6 +22,8 @@ The dataset includes three disease classes:
 
 **License:** CC BY-NC 4.0
 
+**Split Reproducibility:** The dataset split is fixed and managed via `split.csv` to ensure consistent, leak-free evaluation across experiments.
+
 ### Dataset Split
 
 | Split | Images | Images per Class |
@@ -37,7 +39,18 @@ The dataset includes three disease classes:
 - `127`: Ignore / uncertain pixels
 - `255`: Lesion foreground
 
-Pixels with value `127` are excluded from evaluation, and lesion pixels are identified using `mask == 255`.
+Pixels with value `127` are excluded from evaluation (`ground_truth != 127`), and lesion pixels are identified using `mask == 255`.
+
+### Exploratory Data Analysis (EDA) & Design Decisions
+
+| Image Property | Observation / Consideration | Linked Design Decision |
+|---|---|---|
+| **Data Type & Range** | Images stored as `uint8` (`0–255`); masks use `0`, `127`, `255` | Convert images to `float32` (`[0, 1]`) inside `degrade_image`, then `clip`/`round` back to `uint8`; exclude `127` pixels from evaluation. |
+| **Size / Resolution** | Varying/raw dimensions across source images | Keep pixel-level masks aligned with input dimensions during evaluation without arbitrary resizing. |
+| **Gray Levels & Histograms** | Overlapping intensity distributions between healthy leaf tissue and lesions | Applied **CLAHE** (on L channel in LAB) and **Gamma correction (0.7)** to enhance contrast, and included Otsu thresholding as a baseline. |
+| **Illumination** | Non-uniform field lighting and shadows on leaves | Avoid relying on a single fixed threshold (`trivial_baseline: gray > 127`) as the final solution; explore adaptive local contrast (CLAHE). |
+| **Noise** | Sensitivity of classical thresholding and edge detectors to noise | Built controlled noise degradation (`gaussian`, `speckle`, `salt_and_pepper`) with fixed `seed=42` and evaluated 3×3 median filtering. |
+| **Color Spectrum** | Color cues help distinguish rust/blight lesions from healthy green tissue | Supported RGB loading and LAB-space CLAHE enhancement; recognized that grayscale-only thresholding discards chromatic information. |
 
 ## 2. Target User and Task
 
@@ -45,22 +58,29 @@ The intended users are researchers and developers working on plant disease image
 
 **Input:** RGB leaf image.
 
-**Output:** Binary lesion segmentation mask.
+**Output:** Binary lesion segmentation mask (matching input dimensions) and inference latency (`ms/frame`).
 
 The system aims to identify diseased regions and estimate their area.
 
+### Cost of Wrong Outputs
+
+- **False Negatives (FN – missed lesions):** Higher practical risk in early disease screening, as undetected infections (such as rust or blight) may spread if missed.
+- **False Positives (FP – over-segmentation):** Increase manual inspection effort and **overestimate the predicted lesion area**. This is the dominant error mode observed in Pipeline A (high Recall paired with low Precision).
+- **High Latency:** Reduces suitability for fast screening or large-batch processing.
+
 ## 3. Primary Evaluation Metric
 
-The primary evaluation metric is Intersection over Union (IoU).
+The primary evaluation metric is **Intersection over Union (IoU)**, chosen over plain pixel accuracy because large background areas inflate accuracy even when lesion localization is poor.
 
 Additional evaluation metrics include:
 
-- Dice Score
-- Precision
-- Recall
-- Inference Latency (ms/frame)
+- **Dice Score:** Emphasizes overlap on smaller lesion regions.
+- **Precision:** Quantifies false positives (over-segmentation), directly reflecting area-estimation reliability.
+- **Recall:** Quantifies missed lesions (false negatives), critical for early detection.
+- **MSE / PSNR:** Implemented in `metrics.py` for pixel-level numerical verification after excluding `127` ignore pixels.
+- **Inference Latency (ms/frame):** Measures computational efficiency.
 
-Ignored ground-truth pixels are excluded from metric calculations.
+Ignored ground-truth pixels (`127`) are excluded from all metric calculations. Core metric equations (`IoU`, `Dice`, `Precision`, `Recall`, `MSE`, `PSNR`) were also verified manually using a `2×2` toy matrix containing an ignore pixel (`127`).
 
 ## 4. Results
 
@@ -99,7 +119,9 @@ Pipeline A was evaluated on the held-out test set containing 36 images.
 | Soybean Bacterial Blight | 0.252327 | 0.390307 | 0.278755 | 0.765140 | 2.742311 |
 | Wheat Stripe Rust | 0.075511 | 0.138546 | 0.075607 | 0.990694 | 2.638098 |
 
-**Note:** The reported final test results are confirmed for Pipeline A. Other pipeline configurations should be evaluated using the same final test protocol before adding their test results.
+**Diagnosis:** Pipeline A achieves **low IoU** across all three classes—especially `cedar_apple_rust` (`0.0235`) and `wheat_stripe_rust` (`0.0755`)—due to severe **over-segmentation** (very high Recall `0.77–0.99` paired with low Precision `0.02–0.28`). While it captures most lesion pixels at very low latency (`~2.7 ms/frame`), the large number of false positives reduces IoU and causes raw lesion area estimates to be overestimated.
+
+**Note:** The reported final test results are confirmed for Pipeline A. Other pipeline configurations (including `trivial_baseline` and `simple_baseline`) should be evaluated using the same final test protocol before adding their test results.
 
 ## 5. Pipeline Components
 
@@ -118,8 +140,8 @@ The main processing stages include:
 
 The project includes the following configurations:
 
-- **Trivial Baseline:** A simple reference configuration for comparison.
-- **Simple Baseline:** A basic segmentation configuration using thresholding techniques.
+- **Trivial Baseline:** A simple fixed-threshold reference configuration (`gray > 127`).
+- **Simple Baseline:** A basic segmentation configuration using automatic Otsu thresholding followed by `3×3` morphological opening (`cv2.MORPH_OPEN`).
 - **Pipeline A:** An enhancement and segmentation configuration.
 - **Pipeline B:** An alternative configuration combining image enhancement, restoration, and segmentation methods.
 - **Pipeline C:** An advanced configuration that includes additional morphological refinement.
@@ -132,7 +154,7 @@ This part focuses on studying image degradation and applying restoration techniq
 
 The implemented experiments include:
 
-- Controlled noise generation.
+- Controlled noise generation (`gaussian`, `speckle`, `salt_and_pepper`) using a fixed default random seed (`seed=42`) via `np.random.default_rng(seed)` for reproducible degradation experiments.
 - Image degradation.
 - Median filtering using a 3×3 NumPy implementation.
 
@@ -161,8 +183,8 @@ The segmentation experiments provide baseline methods for identifying lesion reg
 The implemented functionality includes:
 
 - NumPy-based thresholding.
-- Global thresholding.
-- Otsu thresholding.
+- Global thresholding (`trivial_baseline`).
+- Otsu thresholding (`simple_baseline` with `3×3` opening).
 - Binary mask generation.
 - IoU evaluation.
 - CSV result logging.
@@ -254,6 +276,7 @@ The evaluation compared the three pipelines (A, B, and C) using the following me
 - Average Inference Latency per Image
 
 The results are summarized in **Section 6.1 – Final Locked Pipeline Evaluation on Test Set** of the project report. The test evaluation was conducted independently to assess the final performance of each pipeline.
+
 ## 11. Testing
 
 Unit tests are available for the implemented morphology, evaluation metrics, and segmentation functions.
@@ -266,7 +289,6 @@ To run the tests:
 
 ```bash
 python -m pytest -v
-```
 
 ## 12. Installation and Execution
 
