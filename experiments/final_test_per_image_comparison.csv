@@ -1,0 +1,46 @@
+### Test Set Per-Image IoU Comparison
+
+The following table presents the IoU comparison for all 36 test images across Pipeline C and the two baseline methods.
+
+| Image Name | Class | Pipeline C IoU | Trivial Baseline IoU | Simple Baseline IoU |
+|---|---|---:|---:|---:|
+| Apple_0010 | cedar_apple_rust | 0.006070 | 0.006557 | 0.005296 |
+| Apple_0015 | cedar_apple_rust | 0.008842 | 0.011236 | 0.007522 |
+| Apple_0081 | cedar_apple_rust | 0.025051 | 0.057823 | 0.020214 |
+| Apple_0102 | cedar_apple_rust | 0.011140 | 0.004739 | 0.006275 |
+| Apple_0115 | cedar_apple_rust | 0.028530 | 0.057327 | 0.025595 |
+| Apple_0118 | cedar_apple_rust | 0.006809 | 0.009095 | 0.006715 |
+| Apple_0132 | cedar_apple_rust | 0.076860 | 0.295182 | 0.040883 |
+| Apple_0236 | cedar_apple_rust | 0.009675 | 0.014519 | 0.007207 |
+| Apple_0240 | cedar_apple_rust | 0.039932 | 0.054901 | 0.019333 |
+| Apple_0289 | cedar_apple_rust | 0.062785 | 0.076480 | 0.055038 |
+| Apple_0340 | cedar_apple_rust | 0.007060 | 0.006228 | 0.015617 |
+| Apple_0368 | cedar_apple_rust | 0.011586 | 0.010903 | 0.007678 |
+| Soybean_0000 | soybean_bacterial_blight | 0.186185 | 0.135308 | 0.132649 |
+| Soybean_0021 | soybean_bacterial_blight | 0.117435 | 0.082316 | 0.108837 |
+| Soybean_0022 | soybean_bacterial_blight | 0.372915 | 0.337424 | 0.307067 |
+| Soybean_0027 | soybean_bacterial_blight | 0.099220 | 0.187058 | 0.090634 |
+| Soybean_0033 | soybean_bacterial_blight | 0.453861 | 0.246044 | 0.201845 |
+| Soybean_0073 | soybean_bacterial_blight | 0.540282 | 0.374599 | 0.459259 |
+| Soybean_0107 | soybean_bacterial_blight | 0.258416 | 0.277705 | 0.240433 |
+| Soybean_0134 | soybean_bacterial_blight | 0.275307 | 0.137621 | 0.183992 |
+| Soybean_0206 | soybean_bacterial_blight | 0.233193 | 0.252124 | 0.220123 |
+| Soybean_0237 | soybean_bacterial_blight | 0.355619 | 0.149804 | 0.258364 |
+| Soybean_0240 | soybean_bacterial_blight | 0.370440 | 0.343760 | 0.355029 |
+| Soybean_0251 | soybean_bacterial_blight | 0.388547 | 0.144988 | 0.293983 |
+| Wheat_C230514_0004 | wheat_stripe_rust | 0.057129 | 0.074148 | 0.055656 |
+| Wheat_C230514_0006 | wheat_stripe_rust | 0.062082 | 0.122399 | 0.060174 |
+| Wheat_C230514_0009 | wheat_stripe_rust | 0.087681 | 0.131976 | 0.075172 |
+| Wheat_C230514_0038 | wheat_stripe_rust | 0.059561 | 0.105114 | 0.056806 |
+| Wheat_C230514_0039 | wheat_stripe_rust | 0.050393 | 0.087220 | 0.047613 |
+| Wheat_C230514_0041 | wheat_stripe_rust | 0.007147 | 0.009467 | 0.006298 |
+| Wheat_C230514_0060 | wheat_stripe_rust | 0.058804 | 0.074761 | 0.059092 |
+| Wheat_C230514_0087 | wheat_stripe_rust | 0.086434 | 0.158209 | 0.086372 |
+| Wheat_C230514_0098 | wheat_stripe_rust | 0.031056 | 0.041182 | 0.026326 |
+| Wheat_C230514_0100 | wheat_stripe_rust | 0.065965 | 0.084716 | 0.056623 |
+| Wheat_C230514_0102 | wheat_stripe_rust | 0.006867 | 0.008749 | 0.006183 |
+| Wheat_C230514_0107 | wheat_stripe_rust | 0.074100 | 0.117450 | 0.066274 |
+
+**Total Test Images: 36**
+
+**CSV Source:** `results/test/final_test_per_image_comparison.csv`
