@@ -453,6 +453,10 @@ cd image-project-
 python -m venv venv
 ```
 
+## Requirements
+```bash 
+pip install -r requirements.txt
+ ```
 ### Activate the Environment
 
 **Windows:**
