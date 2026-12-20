@@ -1,8 +1,8 @@
 
 """
-Final Pipeline Evaluation on Test Set.
+Final Pipeline C Evaluation on Test Set.
 Evaluation excludes Ignore pixels (127).
-Pipeline A was selected using Validation results.
+Pipeline C was selected using Validation results.
 """
 
 from pathlib import Path
@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 import pandas as pd
 
-from src.pipelines import pipeline_a
+from src.pipelines import pipeline_c_final
 from src.evaluate import evaluate_single_image
 
 
@@ -28,11 +28,10 @@ SPLIT_CSV = PROJECT_DIR / "split.csv"
 SPLIT_TO_RUN = "test"
 EXPECTED_SAMPLES = 36
 
-RESULTS_DIR = PROJECT_DIR / "results" / SPLIT_TO_RUN
+RESULTS_DIR = PROJECT_DIR / "results" / "test_pipeline_c"
 
-# Frozen final pipeline selected using Validation
 PIPELINES = {
-    "pipeline_a": pipeline_a,
+    "pipeline_c": pipeline_c_final,
 }
 
 
@@ -43,10 +42,14 @@ PIPELINES = {
 def load_manifest():
 
     if not SPLIT_CSV.exists():
-        raise FileNotFoundError(f"split.csv not found: {SPLIT_CSV}")
+        raise FileNotFoundError(
+            f"split.csv not found: {SPLIT_CSV}"
+        )
 
     if not DATASET_DIR.exists():
-        raise FileNotFoundError(f"Dataset not found: {DATASET_DIR}")
+        raise FileNotFoundError(
+            f"Dataset not found: {DATASET_DIR}"
+        )
 
     df = pd.read_csv(SPLIT_CSV)
 
@@ -70,7 +73,10 @@ def load_sample(row):
     image_path = DATASET_DIR / str(row["image"])
     mask_path = DATASET_DIR / str(row["label"])
 
-    image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
+    image = cv2.imread(
+        str(image_path),
+        cv2.IMREAD_COLOR
+    )
 
     ground_truth = cv2.imread(
         str(mask_path),
@@ -78,13 +84,19 @@ def load_sample(row):
     )
 
     if image is None:
-        raise FileNotFoundError(f"Cannot read image: {image_path}")
+        raise FileNotFoundError(
+            f"Cannot read image: {image_path}"
+        )
 
     if ground_truth is None:
-        raise FileNotFoundError(f"Cannot read mask: {mask_path}")
+        raise FileNotFoundError(
+            f"Cannot read mask: {mask_path}"
+        )
 
     if image.shape[:2] != ground_truth.shape:
-        raise ValueError(f"Dimension mismatch: {row['name']}")
+        raise ValueError(
+            f"Dimension mismatch: {row['name']}"
+        )
 
     return image, ground_truth
 
@@ -95,21 +107,40 @@ def load_sample(row):
 
 def calculate_global_metrics(results_df):
 
-    intersection = int(results_df["intersection_pixels"].sum())
-    union = int(results_df["union_pixels"].sum())
+    intersection = int(
+        results_df["intersection_pixels"].sum()
+    )
 
-    gt_pixels = int(results_df["gt_lesion_pixels"].sum())
-    pred_pixels = int(results_df["predicted_lesion_pixels"].sum())
+    union = int(
+        results_df["union_pixels"].sum()
+    )
 
-    global_iou = intersection / union if union > 0 else 1.0
+    gt_pixels = int(
+        results_df["gt_lesion_pixels"].sum()
+    )
+
+    pred_pixels = int(
+        results_df["predicted_lesion_pixels"].sum()
+    )
+
+    global_iou = (
+        intersection / union if union > 0 else 1.0
+    )
 
     global_dice = (
         2 * intersection / (gt_pixels + pred_pixels)
         if (gt_pixels + pred_pixels) > 0 else 1.0
     )
 
-    precision = intersection / pred_pixels if pred_pixels > 0 else 0.0
-    recall = intersection / gt_pixels if gt_pixels > 0 else 0.0
+    precision = (
+        intersection / pred_pixels
+        if pred_pixels > 0 else 0.0
+    )
+
+    recall = (
+        intersection / gt_pixels
+        if gt_pixels > 0 else 0.0
+    )
 
     return {
         "global_iou": global_iou,
@@ -120,7 +151,7 @@ def calculate_global_metrics(results_df):
 
 
 # ============================================================
-# 5. RUN FINAL PIPELINE
+# 5. RUN PIPELINE C
 # ============================================================
 
 def run_pipeline(df, pipeline_name, pipeline_function):
@@ -130,8 +161,10 @@ def run_pipeline(df, pipeline_name, pipeline_function):
     print("=" * 60)
 
     output_dir = RESULTS_DIR / pipeline_name
+
     predictions_dir = output_dir / "predictions"
 
+    output_dir.mkdir(parents=True, exist_ok=True)
     predictions_dir.mkdir(parents=True, exist_ok=True)
 
     records = []
@@ -153,15 +186,21 @@ def run_pipeline(df, pipeline_name, pipeline_function):
             ) * 1000
 
             if prediction is None:
-                raise ValueError("Pipeline returned None.")
+                raise ValueError(
+                    "Pipeline returned None."
+                )
 
             prediction = np.asarray(prediction)
 
             if prediction.ndim != 2:
-                raise ValueError("Prediction must be a 2D mask.")
+                raise ValueError(
+                    "Prediction must be a 2D mask."
+                )
 
             if prediction.shape != ground_truth.shape:
-                raise ValueError("Prediction size mismatch.")
+                raise ValueError(
+                    "Prediction size mismatch."
+                )
 
             # Convert prediction to binary mask
             prediction = (
@@ -179,8 +218,13 @@ def run_pipeline(df, pipeline_name, pipeline_function):
                 f"{Path(str(row['name'])).stem}_prediction.png"
             )
 
-            if not cv2.imwrite(str(prediction_path), prediction):
-                raise IOError(f"Could not save: {prediction_path}")
+            if not cv2.imwrite(
+                str(prediction_path),
+                prediction
+            ):
+                raise IOError(
+                    f"Could not save: {prediction_path}"
+                )
 
             records.append({
                 "name": row["name"],
@@ -190,12 +234,16 @@ def run_pipeline(df, pipeline_name, pipeline_function):
                 "latency_ms": latency
             })
 
-            if len(records) % 20 == 0:
-                print(f"Processed {len(records)} samples...")
+            if len(records) % 10 == 0:
+                print(
+                    f"Processed {len(records)} samples..."
+                )
 
         except Exception as error:
 
-            print(f"ERROR: {row['name']} - {error}")
+            print(
+                f"ERROR: {row['name']} - {error}"
+            )
 
             errors.append({
                 "name": row["name"],
@@ -214,9 +262,10 @@ def run_pipeline(df, pipeline_name, pipeline_function):
             f"{len(errors)} test samples failed."
         )
 
-    if len(records) != len(df):
+    if len(records) != EXPECTED_SAMPLES:
         raise RuntimeError(
-            f"Expected {len(df)} results, got {len(records)}."
+            f"Expected {EXPECTED_SAMPLES} results, "
+            f"got {len(records)}."
         )
 
     results_df = pd.DataFrame(records)
@@ -248,7 +297,9 @@ def run_pipeline(df, pipeline_name, pipeline_function):
     )
 
     # Global metrics
-    global_metrics = calculate_global_metrics(results_df)
+    global_metrics = calculate_global_metrics(
+        results_df
+    )
 
     global_summary = pd.DataFrame([{
         "pipeline": pipeline_name,
@@ -265,7 +316,7 @@ def run_pipeline(df, pipeline_name, pipeline_function):
     print("\nTEST RESULTS")
     print(global_summary.to_string(index=False))
 
-    print("\nClass Summary")
+    print("\nCLASS SUMMARY")
     print(class_summary.to_string(index=False))
 
     return results_df, global_summary
@@ -277,16 +328,20 @@ def run_pipeline(df, pipeline_name, pipeline_function):
 
 def main():
 
+    # Load dataset manifest
     df = load_manifest()
 
     df["split"] = (
         df["split"]
         .astype(str)
+        .str.strip()
         .str.lower()
     )
 
     # Select Test set only
-    df = df[df["split"] == SPLIT_TO_RUN].copy()
+    df = df[
+        df["split"] == SPLIT_TO_RUN
+    ].copy()
 
     if len(df) != EXPECTED_SAMPLES:
         raise RuntimeError(
@@ -296,15 +351,26 @@ def main():
 
     print("Selected split:", SPLIT_TO_RUN)
     print("Total samples:", len(df))
+
     print("\nClass distribution:")
     print(df["class"].value_counts())
 
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    # Protect existing results
+    if RESULTS_DIR.exists() and any(RESULTS_DIR.iterdir()):
+        raise FileExistsError(
+            f"Results directory is not empty: {RESULTS_DIR}\n"
+            "Existing results will not be overwritten."
+        )
+
+    RESULTS_DIR.mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
     all_results = []
     all_summaries = []
 
-    # Run frozen final pipeline
+    # Run Pipeline C only
     for pipeline_name, pipeline_function in PIPELINES.items():
 
         results_df, global_summary = run_pipeline(
@@ -340,12 +406,15 @@ def main():
     )
 
     print("\n" + "=" * 60)
-    print("FINAL TEST SET EVALUATION")
+    print("FINAL PIPELINE C TEST EVALUATION")
     print("=" * 60)
 
     print(comparison.to_string(index=False))
 
     print("\nTest evaluation completed successfully.")
+
+    print("\nResults saved in:")
+    print(RESULTS_DIR)
 
 
 if __name__ == "__main__":
