@@ -30,3 +30,4 @@ exp_028,Spatial_Restoration,restoration,val,noise=salt_and_pepper,evaluated,"n=1
 exp_029,Frequency_Filtering,frequency_filter,val,noise=salt_and_pepper,evaluated,"n=10: noisy_PSNR=15.99 dB, freq_gaussian_lpf_PSNR=22.06 dB, spatial_median_PSNR=29.95 dB"
 exp_030,Spatial_Restoration,restoration,val,noise=gaussian,evaluated,"n=10: noisy_PSNR=19.98 dB, spatial_median_PSNR=25.72 dB, freq_gaussian_lpf_PSNR=25.83 dB"
 exp_031,Frequency_Filtering,frequency_filter,val,noise=gaussian,evaluated,"n=10: noisy_PSNR=19.98 dB, freq_gaussian_lpf_PSNR=25.72 dB, spatial_median_PSNR=25.83 dB"
+exp_036,Pipeline_C,selection,val,"criterion=Global_IoU; compare=Pipeline_A,Pipeline_B,Pipeline_C",selected,"Final pipeline selection based strictly on Global IoU (0.093082 vs 0.092503 for Pipeline_A and 0.084345 for Pipeline_B) at 51.584025 ms/frame; test run pending under locked protocol"
