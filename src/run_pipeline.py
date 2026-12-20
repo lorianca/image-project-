@@ -22,7 +22,9 @@ from src.evaluate import evaluate_single_image
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
-DATASET_DIR = Path("/kaggle/input/testdataset/Dataset")
+DATASET_DIR = Path(
+    "/root/.cache/kagglehub/datasets/alexzcheny/testdataset/versions/7/Dataset"
+)
 SPLIT_CSV = PROJECT_DIR / "split.csv"
 
 SPLIT_TO_RUN = "test"
