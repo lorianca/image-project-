@@ -161,6 +161,15 @@ These results represent the final independent test evaluation of the selected Pi
 | Wheat Stripe Rust | 0.053935 |
 | **Overall Mean IoU** | **0.127583** |
 
+
+### 4.4 Robustness Evaluation (Pipeline C)
+
+| Noise Type | Level | Seeds | Mean Global IoU | Std Global IoU | Mean Latency (ms/frame) |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| gaussian | low / medium / high | 42, 101, 2026 | - | - | - |
+| speckle | low / medium / high | 42, 101, 2026 | - | - | - |
+| salt_and_pepper | low / medium / high | 42, 101, 2026 | - | - | - |
+
 **Performance Analysis:**
 
 Soybean Bacterial Blight achieved the highest segmentation performance, with a Mean IoU of 0.304285.
